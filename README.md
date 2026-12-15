@@ -2,7 +2,7 @@
 
 Hai bản chạy trên trình duyệt, dùng chung giao diện tra cứu của `../3_WEB_OFFLINE/`:
 
-- **Bản admin** (`docs/`): đưa lên GitHub, bật GitHub Pages. Có thêm mục **Điền giá BOQ** (`modules/de_xuat_gia/`).
+- **Bản admin** (`docs/`): đưa lên GitHub, bật GitHub Pages. Có thêm mục **Điền giá BOQ** (`modules/de_xuat_gia/`) và mục **Cost Plan NRM1** (`modules/cost_plan/`): tra cứu cost plan theo element NRM1, phân loại BOQ dạng NRM2 sang NRM1 và lưu vào CSDL Supabase.
 - **Bản nhân viên** (zip `dist/DonGiaBOQ_web_nhanvien.zip`): phát hành offline, không đưa lên GitHub.
 
 Gói dữ liệu mã hóa (`.dgbw`) nằm riêng ở `../6_GOI_DU_LIEU_WEBAPP/`.
@@ -74,6 +74,7 @@ node modules/de_xuat_gia/demo/chay_file.js --boq BOQ.xlsx --du-lieu ../3_WEB_OFF
 | `docs/` | Bản admin (sinh bởi `build.py`) | **Có** |
 | `shared/` | Lớp mật mã, cổng đăng nhập, bảo vệ giao diện | **Có** |
 | `modules/de_xuat_gia/` | Mục Điền giá BOQ, công cụ làm sạch / học / chạy file (Node) | **Có** |
+| `modules/cost_plan/` | Mục Cost Plan NRM1: phương án CSDL (`sql/001_cp_schema.sql`), lõi phân loại NRM2 → NRM1 (`assets/nrm1.js`), giao diện tra cứu / phân loại. Xem `modules/cost_plan/README.md` | **Có** |
 | `modules/ctg/` | Đóng gói `DATABASE_CTG.xlsx` thành khối `ctg` (cách cũ, khi CTG chưa đi qua `2_XU_LY`) | **Có** |
 | `build.py`, `README.md`, `.gitignore` | Dựng bản, hướng dẫn, quy tắc loại trừ | **Có** |
 | `tools/` | Công cụ quản trị và kiểm tra an toàn | Không (đã loại trong `.gitignore`) |
@@ -96,6 +97,8 @@ python build.py
 Mật khẩu tối thiểu 12 ký tự. Gói nhân viên bị thử mật khẩu ngoại tuyến được, nên mật khẩu càng dài và ngẫu nhiên càng tốt.
 
 Gửi cho nhân viên: `6_GOI_DU_LIEU_WEBAPP/DonGiaBOQ_nhanvien.dgbw` và `dist/DonGiaBOQ_web_nhanvien.zip`. Mật khẩu gửi riêng.
+
+Mục **Cost Plan NRM1** cần bảng trên Supabase: chạy một lần `modules/cost_plan/sql/001_cp_schema.sql` trong SQL Editor, sau các file `modules/de_xuat_gia/sql/`. Chưa chạy thì mục này vẫn phân loại BOQ và xuất Excel / JSON được, nhưng báo "CSDL Supabase chưa có bảng Cost Plan".
 
 ### Sau khi kéo bản mới từ GitHub
 
@@ -124,7 +127,7 @@ Nếu kiểm tra báo "An toàn" thì mới đưa lên. Repo lấy `5_WEBAPP/` l
 1. Chạy `2_XU_LY\CAP_NHAT_DU_LIEU.bat` (làm sạch Nội bộ + CTG, phân tích, dựng `3_WEB_OFFLINE/data/*.js`).
 2. Bấm đúp `PHAT_HANH_GOI_DU_LIEU.bat` (hoặc `python tools/quan_tri_web.py phat-hanh`), nhập tài khoản ADMIN.
 
-Sau đó gửi lại gói `DonGiaBOQ_nhanvien.dgbw` cho nhân viên. Mã giao diện không đổi thì không cần gửi lại zip. Sửa giao diện (`3_WEB_OFFLINE/assets`) thì chạy lại `python build.py`. Sửa module Điền giá BOQ hoặc lớp `shared/` thì chạy `python build.py --module`.
+Sau đó gửi lại gói `DonGiaBOQ_nhanvien.dgbw` cho nhân viên. Mã giao diện không đổi thì không cần gửi lại zip. Sửa giao diện (`3_WEB_OFFLINE/assets`) thì chạy lại `python build.py`. Sửa module Điền giá BOQ, module Cost Plan NRM1 hoặc lớp `shared/` thì chạy `python build.py --module`.
 
 Mọi tệp `assets/` và `shared/` trong `index.html` mang `?v=<mã băm nội dung>` do `build.py` gắn: sửa tệp nào thì trình duyệt tải lại đúng tệp đó, không cần tăng số phiên bản bằng tay.
 
@@ -166,3 +169,6 @@ Tham số `--thu-muc` và `--nguon` có giá trị mặc định, thường khô
   - `node modules/de_xuat_gia/tests/e2e_gate.js <thư mục tạm>`
   - `node modules/de_xuat_gia/tests/e2e_kho.js <thư mục tạm>`: nguồn Kho giá (Supabase giả lập) và bước phân loại NRM2 / loại công việc.
   - `node modules/de_xuat_gia/tests/e2e.js <thư mục tạm>`
+  - `node modules/cost_plan/tests/test_nrm1.js`: phân loại BOQ dạng NRM2 → element NRM1, tổng hợp A → M, benchmark, nhập `project.json` của skill.
+  - `CP_PG="-h <host> -p <cổng> -U <user>" node modules/cost_plan/tests/test_sql.js`: chạy migration Cost Plan trên PostgreSQL thường (giả lập Supabase), so view với lõi JS.
+  - `node modules/cost_plan/tests/e2e_cp.js <thư mục tạm>`: mục Cost Plan NRM1 trên bản `docs/` (Supabase giả lập).

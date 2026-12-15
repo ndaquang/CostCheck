@@ -1,0 +1,101 @@
+/* Tạo tự động từ modules/cost_plan/assets/cp.css — giới hạn trong #sec-cp. Không sửa trực tiếp. */
+#sec-cp {
+  --cp-ok: var(--ok, #1f7a4d); --cp-ok-bg: #e5f4ec; --cp-hi: var(--warn-hi, #b42318); --cp-hi-bg: var(--warn-hi-bg, #fdecea);
+  --cp-lo: var(--warn-lo, #8a5a00); --cp-lo-bg: var(--warn-lo-bg, #fff4dc);
+}
+@media (prefers-color-scheme: dark) {:root:not([data-theme="light"]) #sec-cp { --cp-ok-bg: #15301f; }
+
+}
+#sec-cp .cp-wrap { max-width: 1600px; margin: 0 auto; padding: 14px 20px 60px; }
+#sec-cp .cp-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+#sec-cp .cp-top h2 { margin: 0; font-size: 18px; }
+#sec-cp .spacer { flex: 1; }
+#sec-cp .small { font-size: 12px; }
+#sec-cp .muted { color: var(--muted); }
+#sec-cp .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+#sec-cp .intro { color: var(--text-2); max-width: 1100px; margin: 6px 0 12px; }
+#sec-cp h3 { font-size: 14px; margin: 16px 0 8px; }
+#sec-cp .cp-tabs { display: flex; gap: 4px; background: var(--surface-2); border-radius: 8px; padding: 3px; }
+#sec-cp .cp-tab { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--text-2); }
+#sec-cp .cp-tab.on { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+#sec-cp .cp-cloud.ok { color: var(--cp-ok); }
+#sec-cp .cp-cloud.err { color: var(--cp-hi); }
+#sec-cp .cp-msg { padding: 8px 12px; border-radius: 8px; margin: 8px 0; background: var(--accent-soft); }
+#sec-cp .cp-msg.err { background: var(--cp-hi-bg); color: var(--cp-hi); }
+#sec-cp .cp-msg.ok { background: var(--cp-ok-bg); color: var(--cp-ok); }
+#sec-cp .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+#sec-cp .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+#sec-cp .step { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-grid; place-items: center; font-size: 12px; }
+#sec-cp .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#sec-cp .btn:disabled { opacity: .5; cursor: default; }
+#sec-cp .btn.pick { display: inline-flex; align-items: center; }
+#sec-cp .btn.sm { height: 26px; padding: 0 8px; font-size: 12px; }
+#sec-cp .cp-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+#sec-cp .cp-bar input[type=search], #sec-cp .cp-bar input:not([type]) { height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--surface); }
+#sec-cp .cp-bar input[type=search] { min-width: 220px; }
+#sec-cp .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+#sec-cp .cp-filters { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+#sec-cp .fgrp { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+#sec-cp .fgrp > b { font-size: 12px; color: var(--text-2); min-width: 120px; }
+#sec-cp .fchip { border: 1px solid var(--border); background: var(--surface); border-radius: 14px; padding: 2px 10px; font-size: 12px; cursor: pointer; color: var(--text-2); }
+#sec-cp .fchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#sec-cp .fchip i { font-style: normal; color: var(--muted); margin-left: 4px; }
+#sec-cp .tbl-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: auto; }
+#sec-cp .cp-list { max-height: 420px; }
+#sec-cp .cp-bm { max-height: 70vh; }
+#sec-cp .cp-lines { max-height: 62vh; }
+#sec-cp table { border-collapse: collapse; width: 100%; font-size: 13px; }
+#sec-cp th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-2); background: var(--surface-2); padding: 7px 8px; position: sticky; top: 0; z-index: 1; white-space: nowrap; border-bottom: 1px solid var(--border); }
+#sec-cp th.num { text-align: right; }
+#sec-cp td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+#sec-cp tbody tr { cursor: default; }
+#sec-cp tbody tr.click { cursor: pointer; }
+#sec-cp tbody tr:hover td { background: var(--accent-soft); }
+#sec-cp tr.sum td { font-weight: 650; background: var(--surface-2); }
+#sec-cp tr.grp td { font-weight: 600; }
+#sec-cp tr.grp td:first-child { cursor: pointer; }
+#sec-cp tr.el td:first-child { padding-left: 22px; }
+#sec-cp td.desc { min-width: 260px; max-width: 520px; }
+#sec-cp td.desc .meta { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+#sec-cp .badge { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 6px; white-space: nowrap; background: var(--surface-2); color: var(--text-2); }
+#sec-cp .badge.cao { background: var(--cp-ok-bg); color: var(--cp-ok); }
+#sec-cp .badge.tb { background: var(--cp-lo-bg); color: var(--cp-lo); }
+#sec-cp .badge.thap, #sec-cp .badge.chua { background: var(--cp-hi-bg); color: var(--cp-hi); }
+#sec-cp .badge.db { background: var(--accent-soft); color: var(--accent); }
+#sec-cp td.cmp { color: var(--accent); }
+#sec-cp td.out { color: var(--cp-hi); font-weight: 600; }
+#sec-cp .trunc { display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+#sec-cp td.n2 { white-space: nowrap; }
+#sec-cp td.elc { white-space: nowrap; min-width: 230px; }
+#sec-cp td.elc .trunc { max-width: 170px; }
+#sec-cp .el-in { width: 64px; height: 26px; border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; background: var(--surface); font-variant-numeric: tabular-nums; }
+#sec-cp .el-in.qs { border-color: var(--accent); background: var(--accent-soft); }
+#sec-cp .el-in.bad { border-color: var(--cp-hi); }
+#sec-cp .drops { display: grid; grid-template-columns: 2fr 1.4fr; gap: 12px; }
+#sec-cp .drop { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; border: 1.5px dashed var(--border); border-radius: 10px; padding: 12px; cursor: pointer; background: var(--surface); }
+#sec-cp .drop:hover, #sec-cp .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+#sec-cp .drop input[type=file] { display: none; }
+#sec-cp .fname { font-size: 12px; color: var(--accent); font-weight: 600; }
+#sec-cp #cp-sheets table { margin: 10px 0; }
+#sec-cp .cp-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 14px; }
+#sec-cp .cp-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+#sec-cp .cp-form input, #sec-cp .cp-form select { height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--surface); color: var(--text); font-size: 13.5px; }
+#sec-cp .cp-form label.req > span::after { content: " *"; color: var(--cp-hi); }
+#sec-cp .cp-form .wide { grid-column: span 2; }
+#sec-cp .cp-form fieldset { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; }
+#sec-cp .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 8px; }
+#sec-cp .kpi { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); }
+#sec-cp .kpi b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+#sec-cp .kpi span { font-size: 11.5px; color: var(--muted); }
+#sec-cp .kpi.warn b { color: var(--cp-hi); }
+#sec-cp .cp-cols { display: grid; grid-template-columns: minmax(420px, 5fr) minmax(0, 8fr); gap: 16px; align-items: start; }
+#sec-cp .cp-actions { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+#sec-cp #cp-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(980px, 100vw); z-index: 45; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,.14); display: flex; flex-direction: column; }
+#sec-cp .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 15px; }
+#sec-cp .drawer-body { overflow: auto; padding: 12px 16px 40px; }
+#sec-cp .drawer-body dl { display: grid; grid-template-columns: 170px 1fr; gap: 4px 12px; margin: 0 0 10px; font-size: 13px; }
+#sec-cp .drawer-body dt { color: var(--muted); }
+#sec-cp .drawer-body dd { margin: 0; }
+@media (max-width: 1100px) {#sec-cp .cp-cols, #sec-cp .drops { grid-template-columns: 1fr; }
+ }
+

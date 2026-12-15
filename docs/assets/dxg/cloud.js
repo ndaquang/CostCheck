@@ -117,5 +117,8 @@
       }
     },
     async getVersion(id) { const r = await rest(`dxg_versions?select=payload&id=eq.${encodeURIComponent(id)}`); return r[0] && r[0].payload; },
+    // Gọi chung cho các module khác (mục Cost Plan NRM1: bảng cp_*, hàm cp_save_estimate) — cùng phiên đăng nhập, cùng RLS admin
+    api(path, opt) { return rest(path, opt); },
+    rpc(name, args) { return rest('rpc/' + name, { method: 'POST', body: JSON.stringify(args || {}) }); },
   };
 })();

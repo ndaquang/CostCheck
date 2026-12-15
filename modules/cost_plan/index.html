@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cost Plan NRM1</title>
+<!-- Trang MẪU giao diện của mục "Cost Plan NRM1". build.py lấy phần main.cp-wrap và aside#cp-drawer ghép vào app tra cứu
+     (bản admin), giới hạn CSS trong #sec-cp; trang này không tự chạy riêng. -->
+<link rel="stylesheet" href="assets/cp.css">
+</head>
+<body>
+<main class="cp-wrap">
+  <div class="cp-top">
+    <h2>Cost Plan NRM1</h2>
+    <div class="cp-tabs" role="tablist">
+      <button class="cp-tab on" data-tab="tra-cuu" role="tab">Tra cứu Cost Plan</button>
+      <button class="cp-tab" data-tab="phan-loai" role="tab">Phân loại BOQ (NRM2 → NRM1)</button>
+    </div>
+    <div class="spacer"></div>
+    <span class="cp-cloud small" id="cp-cloud"></span>
+  </div>
+  <div class="cp-msg" id="cp-msg" hidden></div>
+
+  <!-- ===== Tra cứu Cost Plan ===== -->
+  <section id="cp-tab-tra-cuu">
+    <p class="intro">So sánh suất chi phí <b>/m² GFA theo element NRM1</b> giữa các cost plan đã lưu (CSDL Supabase) hoặc mở từ file. Mỗi dự án lấy <b>bản tốt nhất</b> (Quyết toán &gt; Hợp đồng &gt; Báo giá &gt; Dự toán…), suất được <b>quy về cùng năm giá</b> trước khi tính min / P25 / trung vị / P75 / max.</p>
+    <div class="card">
+      <div class="cp-bar">
+        <button class="btn" id="cp-reload">Tải lại từ CSDL</button>
+        <label class="btn pick">Mở file cost plan (.json)…<input type="file" id="cp-f-json" accept=".json" multiple hidden></label>
+        <label class="chk"><input type="checkbox" id="cp-best" checked> Mỗi dự án 1 bản tốt nhất</label>
+        <label>Quy về năm <select id="cp-target"></select></label>
+        <span class="small muted" id="cp-index"></span>
+        <div class="spacer"></div>
+        <button class="btn" id="cp-export-bm">Xuất Excel</button>
+      </div>
+      <div class="cp-filters" id="cp-filters"></div>
+      <div class="cp-bar small">
+        <input type="search" id="cp-q" placeholder="Tìm mã / tên dự án…">
+        <label>Năm giá <input id="cp-yfrom" inputmode="numeric" placeholder="từ" size="5"> – <input id="cp-yto" inputmode="numeric" placeholder="đến" size="5"></label>
+        <label>GFA (m²) <input id="cp-gmin" inputmode="numeric" placeholder="từ" size="8"> – <input id="cp-gmax" inputmode="numeric" placeholder="đến" size="8"></label>
+        <button class="link" id="cp-clear">Xóa bộ lọc</button>
+      </div>
+    </div>
+    <div class="small muted" id="cp-count"></div>
+    <div class="tbl-wrap cp-list"><table id="cp-list"></table></div>
+    <h3>Suất chi phí theo NRM1 <span class="small muted" id="cp-bm-sub"></span></h3>
+    <div class="tbl-wrap cp-bm"><table id="cp-bm"></table></div>
+  </section>
+
+  <!-- ===== Phân loại BOQ ===== -->
+  <section id="cp-tab-phan-loai" hidden>
+    <p class="intro">Nạp <b>BOQ dạng NRM2</b> (tiêu đề theo work section 01–41, hoặc cột "NRM2", hoặc mã hạng mục theo NRM2). Mỗi dòng được xếp vào <b>element NRM1</b> theo vị trí (móng, cột, sàn, mái, tường ngoài, trần, hạ tầng…), kèm cách xếp và độ tin cậy. Rà dòng <b>độ tin cậy thấp / chưa phân loại</b>, sửa element nếu cần, rồi lưu vào CSDL Cost Plan. Lựa chọn của QS được ghi lại để lần sau tự xếp đúng.</p>
+
+    <section class="card" id="cp-step-load">
+      <h2><span class="step">1</span> Nạp BOQ</h2>
+      <div class="drops">
+        <label class="drop">
+          <input type="file" id="cp-f-boq" accept=".xlsx,.xlsm" multiple>
+          <b>File BOQ dạng NRM2</b>
+          <span class="btn primary pick">Nhập Excel BOQ…</span>
+          <span class="muted small">Một hoặc nhiều file (.xlsx, .xlsm) của cùng một dự án / phiên bản. Tên file theo quy ước <code>2026_MãDA_NRM2-xx_…</code> cũng được dùng làm mã NRM2.</span>
+          <span class="fname" id="cp-n-boq"></span>
+        </label>
+        <label class="drop">
+          <input type="file" id="cp-f-skill" accept=".json">
+          <b>Cost plan lập bằng skill <span class="muted">(không bắt buộc)</span></b>
+          <span class="btn pick">Nhập project.json…</span>
+          <span class="muted small">File <code>CSDL/&lt;loại hình&gt;/&lt;mã dự án&gt;/project.json</code> do skill cost-plan-nrm1 xuất, hoặc file .json đã xuất từ mục này.</span>
+          <span class="fname" id="cp-n-skill"></span>
+        </label>
+      </div>
+      <div id="cp-sheets"></div>
+      <label class="chk small"><input type="checkbox" id="cp-code-nrm2"> Mã hạng mục bắt đầu bằng mã NRM2 (vd <code>11.2.3</code> thuộc mục 11)</label>
+    </section>
+
+    <section class="card" id="cp-step-info" hidden>
+      <h2><span class="step">2</span> Thông tin dự án và phiên bản</h2>
+      <div class="cp-form" id="cp-form"></div>
+    </section>
+
+    <section class="card" id="cp-step-res" hidden>
+      <h2><span class="step">3</span> Kết quả phân loại NRM1</h2>
+      <div class="kpis" id="cp-kpis"></div>
+      <div class="cp-cols">
+        <div>
+          <h3>Tổng hợp elemental</h3>
+          <div class="tbl-wrap" id="cp-sum"></div>
+        </div>
+        <div>
+          <h3>Dòng BOQ</h3>
+          <div class="cp-bar small">
+            <select id="cp-lf">
+              <option value="all">Tất cả dòng</option>
+              <option value="xem">Cần xem (độ tin cậy thấp, chưa phân loại)</option>
+              <option value="chua">Chưa phân loại</option>
+              <option value="qs">QS đã chọn</option>
+              <option value="loai">Dòng loại trừ (thuế)</option>
+            </select>
+            <select id="cp-lel"><option value="">Mọi element</option></select>
+            <input type="search" id="cp-lq" placeholder="Tìm mô tả…">
+          </div>
+          <div class="cp-bar small">
+            <span id="cp-nsel" class="muted">Chưa chọn dòng nào</span>
+            <input id="cp-bulk" list="cp-el-list" placeholder="Element, vd 2.5" size="12">
+            <button class="btn" id="cp-bulk-go">Gán cho dòng đã chọn</button>
+          </div>
+          <div class="tbl-wrap cp-lines" id="cp-lines"></div>
+          <button class="btn" id="cp-more" hidden>Xem thêm</button>
+        </div>
+      </div>
+      <div class="cp-bar cp-actions">
+        <button class="btn primary" id="cp-save">Lưu vào CSDL Cost Plan</button>
+        <button class="btn" id="cp-export-cls">Xuất Excel phân loại</button>
+        <button class="btn" id="cp-export-json">Xuất JSON</button>
+        <span class="small" id="cp-save-st"></span>
+      </div>
+    </section>
+  </section>
+  <datalist id="cp-el-list"></datalist>
+</main>
+
+<aside id="cp-drawer" hidden>
+  <div class="drawer-head"><b id="cp-d-title"></b><button class="ghost" id="cp-d-close" title="Đóng">✕</button></div>
+  <div class="drawer-body" id="cp-d-body"></div>
+</aside>
+</body>
+</html>

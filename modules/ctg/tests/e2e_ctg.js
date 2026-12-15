@@ -64,7 +64,7 @@ const theoDoiLoi = page => { const errs = []; page.on('pageerror', e => errs.pus
   let taiTrang = 0; page.on('load', () => taiTrang++);
   await login(page, base, moi, 'admin');
   taiTrang = 0;
-  check(await navHien(page) === 'Tra cứu | Điểm rơi giá | Phân tích | Điền giá BOQ | Đối thủ', 'thanh điều hướng (không còn mục CTG riêng): ' + await navHien(page));
+  check(await navHien(page) === 'Tra cứu | Điểm rơi giá | Phân tích | Điền giá BOQ | Cost Plan NRM1 | Đối thủ', 'thanh điều hướng (không còn mục CTG riêng): ' + await navHien(page));
   const meta = (await page.textContent('#db-meta')).trim();
   check(meta.startsWith(`${db.count + dt.count} đơn giá (Nội bộ ${nNB} · CTG ${nCTG} · Đối thủ ${dt.count})`), 'đếm theo nguồn: ' + meta);
   check(JSON.stringify(await chips(page)) === JSON.stringify(['Nguồn dữ liệu: Nội bộ', 'Nguồn dữ liệu: CTG']) && await dem(page) === db.count,

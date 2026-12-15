@@ -19,6 +19,9 @@ Dùng: python build.py              dựng app tra cứu + ghép module
       python build.py --giu-web    như trên, bỏ qua kiểm tra "docs/assets mới hơn 3_WEB_OFFLINE/assets" (xem kiem_tra_web)
       python build.py --module     chỉ ghép lại module + lớp shared/ vào bản đã dựng (không cần thư mục 3_WEB_OFFLINE)
 
+Module "Cost Plan NRM1" (modules/cost_plan/) được ghép cùng cách: mục "Cost Plan NRM1" trên thanh điều hướng, chỉ admin,
+mã chép vào <bản>/assets/cp/, CSS giới hạn trong #sec-cp. Bảng Supabase: modules/cost_plan/sql/001_cp_schema.sql.
+
 Mọi tệp assets/ và shared/ trong index.html mang ?v=<mã băm nội dung> (gan_phien_ban): sửa tệp nào thì trình duyệt tải lại tệp đó.
 """
 import hashlib
@@ -38,6 +41,10 @@ DXG = os.path.join(HERE, "modules", "de_xuat_gia")
 DXG_JS = ["pricing.js", "price-lib.js", "xlsx-io.js", "cloud.js", "dxg-app.js"]
 # Mặc định chỉ admin — đúng chính sách "nhân viên chỉ tra cứu, không xuất". Bản nhân viên không chứa module.
 DXG_CHO_NHAN_VIEN = False
+# Module "Cost Plan NRM1" (modules/cost_plan/): tra cứu cost plan, phân loại BOQ dạng NRM2 sang element NRM1. Chỉ bản admin
+# (cần Supabase để lưu / tra cứu, dùng chung đăng nhập Kho giá của cloud.js). Nạp SAU các script của Điền giá BOQ.
+CP = os.path.join(HERE, "modules", "cost_plan")
+CP_JS = ["nrm1.js", "cp-app.js"]
 
 # Chính sách nội dung: trang chỉ được tải mã từ chính site; không gọi mạng được (connect-src 'none'),
 # nên dữ liệu đã giải mã trong trang không gửi đi đâu được ngay cả khi có mã độc chèn vào.
@@ -74,7 +81,7 @@ def dung_ban(thu_muc, vai_tro):
     assert len(re.findall(r'<script src="assets/[^"]+"></script>', src)) >= 4, "index.html thiếu script ứng dụng (kiểm tra 3_WEB_OFFLINE/index.html)"
     out = gan_cong_bao_ve(src, vai_tro, "shared")
 
-    out = gan_phien_ban(gan_dien_gia(out, thu_muc, vai_tro), thu_muc)
+    out = gan_phien_ban(gan_cost_plan(gan_dien_gia(out, thu_muc, vai_tro), thu_muc, vai_tro), thu_muc)
 
     with open(os.path.join(thu_muc, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(out)
@@ -202,6 +209,32 @@ def gan_dien_gia(html, thu_muc, vai_tro, cho_nhan_vien=None):
     return html
 
 
+def gan_cost_plan(html, thu_muc, vai_tro):
+    """Ghép mục "Cost Plan NRM1" (modules/cost_plan/) vào index.html: gỡ phần ghép cũ trước, nên chạy lại nhiều lần được.
+    Chỉ bản admin. Script nạp CUỐI danh sách (sau Điền giá BOQ: dùng DXG, XLSXIO, DXGCloud và writeWorkbook của app)."""
+    html = re.sub(r"<!--CP-->.*?<!--/CP-->\r?\n?", "", html, flags=re.S)
+    html = re.sub(r'data-scripts="[^"]*"', lambda m: re.sub(r',assets/cp/[^,"]+', "", m.group(0)), html)
+    dich = os.path.join(thu_muc, "assets", "cp")
+    if os.path.exists(dich):
+        shutil.rmtree(dich)
+    if vai_tro != "admin":
+        return html
+    os.makedirs(dich)
+    for f in CP_JS:
+        shutil.copy2(os.path.join(CP, "assets", f), os.path.join(dich, f))
+    css = css_trong_muc(open(os.path.join(CP, "assets", "cp.css"), encoding="utf-8").read(), "#sec-cp")
+    with open(os.path.join(dich, "cp-embed.css"), "w", encoding="utf-8") as fh:
+        fh.write("/* Tạo tự động từ modules/cost_plan/assets/cp.css — giới hạn trong #sec-cp. Không sửa trực tiếp. */\n" + css)
+    src = open(os.path.join(CP, "index.html"), encoding="utf-8").read()
+    giao_dien = re.search(r'<main class="cp-wrap">.*?</main>', src, re.S).group(0) + "\n" + re.search(r'<aside id="cp-drawer".*?</aside>', src, re.S).group(0)
+    nl = "\r\n" if "\r\n" in html else "\n"
+    html = html.replace("</head>", f'<!--CP--><link rel="stylesheet" href="assets/cp/cp-embed.css"><!--/CP-->{nl}</head>', 1)
+    html, co_tpl = re.subn(r'(<script src="[^"]*crypto-web\.js[^"]*")', lambda m: f'<!--CP--><template id="cp-tpl">{giao_dien}</template><!--/CP-->{nl}' + m.group(1), html, count=1)
+    assert co_tpl == 1, "index.html thiếu thẻ script crypto-web.js — không chèn được giao diện Cost Plan NRM1"
+    them = "".join(f",assets/cp/{f}" for f in CP_JS)
+    return re.sub(r'(data-scripts="[^"]*)"', lambda m: m.group(1) + them + '"', html, count=1)
+
+
 def gan_phien_ban(html, thu_muc):
     """Gắn ?v=<8 ký tự sha1 NỘI DUNG tệp> cho mọi tệp assets/ và shared/ mà index.html nạp (thẻ link, script, data-scripts).
     Số phiên bản đặt tay (?v=10) không đổi khi sửa tệp, nên trình duyệt có thể chạy app.js cũ với pricing.js mới.
@@ -242,9 +275,9 @@ def main():
             csp = CSP_ADMIN if vai_tro == "admin" else CSP
             html = re.sub(r'(<meta http-equiv="Content-Security-Policy" content=")[^"]*(")', lambda m: m.group(1) + csp + m.group(2), html, count=1)
             with open(idx, "w", encoding="utf-8", newline="") as fh:
-                fh.write(gan_phien_ban(gan_dien_gia(html, thu_muc, vai_tro), thu_muc))
+                fh.write(gan_phien_ban(gan_cost_plan(gan_dien_gia(html, thu_muc, vai_tro), thu_muc, vai_tro), thu_muc))
             kiem_tra_dau_ra(thu_muc)
-            print(f"✓ Ghép module Điền giá BOQ + shared/ → {thu_muc}")
+            print(f"✓ Ghép module Điền giá BOQ + Cost Plan NRM1 + shared/ → {thu_muc}")
         return
     if not os.path.isdir(WEB):
         sys.exit(f"Không thấy {WEB}. Cần thư mục 3_WEB_OFFLINE của dự án để lấy giao diện.")
