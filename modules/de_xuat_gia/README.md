@@ -1,6 +1,6 @@
 # Module Điền giá BOQ
 
-Module lấy **giá tốt nhất** từ mọi nguồn giá trong gói dữ liệu `.dgbw` (Nội bộ, CTG, đối thủ — dùng chung với app Tra cứu) cùng đơn giá bổ sung, rồi ghi vào file BOQ. Mặc định giá nằm ở **một cột riêng "ĐƠN GIÁ ĐỀ XUẤT (CSDL)" được tô màu**, tách khỏi giá QS trong cột Đơn giá.
+Module lấy **giá tốt nhất** từ mọi nguồn giá đang mở trong app — tải thẳng từ Supabase, hoặc từ gói `.dgbw` khi không có mạng (Nội bộ, CTG, đối thủ — dùng chung với app Tra cứu) cùng đơn giá bổ sung, rồi ghi vào file BOQ. Mặc định giá nằm ở **một cột riêng "ĐƠN GIÁ ĐỀ XUẤT (CSDL)" được tô màu**, tách khỏi giá QS trong cột Đơn giá.
 
 ## Vị trí trong phần mềm
 Module là mục **"Điền giá BOQ"** trên thanh điều hướng của app Tra cứu đơn giá, cạnh Tra cứu / Điểm rơi giá / Phân tích. **Chỉ tài khoản admin thấy mục này.** Module dùng chung lần đăng nhập và CSDL đã nạp của app, không cần đăng nhập lại.
@@ -46,9 +46,9 @@ Giá đề xuất lấy từ mọi nguồn dưới đây, gộp chung vào phân
 
 | Nguồn | Lấy từ | Ghi chú |
 |---|---|---|
-| Nội bộ | khối `db` của gói `.dgbw` (dùng chung với app Tra cứu) | nguồn chính |
+| Nội bộ | khối `db` (Supabase: bảng `dg_don_gia`; hoặc gói `.dgbw`), dùng chung với app Tra cứu | nguồn chính |
 | CTG | khối `db`: `2_XU_LY` làm sạch chung với Nội bộ, phân biệt bằng cột "Nguồn dữ liệu" (`ng`). Gói cũ: khối `ctg` tạo bằng `modules/ctg/dong_goi.js` | gói nhân viên đã lọc bỏ; khối `ctg` chỉ khóa admin mở được, giá được quy về năm gốc (xem dưới) |
-| Đối thủ | khối `doithu` của gói `.dgbw` (cùng dữ liệu mục "Đối thủ" của app) | chỉ khóa admin mở được |
+| Đối thủ | khối `doithu` (Supabase: `dg_goc_doi_thu` + `dg_doi_thu_nhom`; hoặc gói `.dgbw`) | chỉ admin mở được |
 | Bổ sung | file Excel nạp bằng **Nhập Excel đơn giá…** | ưu tiên nhẹ khi khớp |
 
 - Mọi dòng mang nhãn nguồn ở cột `ng` (từ điển `dicts.ng`: Nội bộ, CTG, Đối thủ, Bổ sung), cùng cột "Nguồn dữ liệu" mà `2_XU_LY` ghi cho Nội bộ + CTG.
@@ -193,8 +193,11 @@ modules/de_xuat_gia/
   index.html            giao diện: trang chạy thử độc lập; phần <main> và ngăn chi tiết được ghép vào app khi dựng
   assets/pricing.js     lõi: nhận diện BOQ, khớp nhóm, thống kê giá, baseline (chạy được trong Node)
   assets/xlsx-io.js     đọc .xlsx, điền giá bằng cách sửa đúng ô trong XML, không ghi lại cả sheet (không cần thư viện ngoài)
+  assets/cloud.js       kết nối Supabase: đăng nhập, Kho giá, phiên bản đã lưu, gọi hàm tải dữ liệu
+  assets/cloud-db.js    tải CSDL đơn giá từ Supabase, dựng lại khối window.DB (thay cho gói .dgbw)
   assets/dxg-app.js     giao diện, tính giá điền, điền vào BOQ, đơn giá bổ sung, lưu phiên
   assets/dxg.css
+  sql/                  mã SQL đã áp dụng lên Supabase (001–004; 004 = các hàm dg_tai_* chỉ đọc)
   hoc/                  công cụ chạy bằng Node: lam_sach.js (soát / sửa CSDL), hoc.js (train + đo tỉ lệ khớp), tao_cap_mau.py
   tests/                dữ liệu giả lập + kiểm thử
 ```
@@ -233,6 +236,8 @@ Kết quả gồm file `<tên>_DaDienGia.xlsx` (BOQ có cột giá đề xuất)
 
 ```
 node modules/de_xuat_gia/tests/test_pricing.js          # lõi: khớp, đơn vị, bộ lọc, nhận diện cột, baseline, từ đồng nghĩa, dữ liệu học, phân loại NRM2 khi gộp nguồn
+node modules/de_xuat_gia/tests/test_clouddb.js          # dựng khối dữ liệu từ các hàm dg_tai_*, thử lại, lệch số dòng
+node modules/de_xuat_gia/tests/e2e_supabase.js <thư mục tạm> # app đã dựng + Supabase giả lập: đăng nhập không cần gói, các mục chạy đủ; thêm số 1065 để thử ~180.000 dòng
 node modules/de_xuat_gia/tests/e2e_kho.js <thư mục tạm>  # app đã dựng (docs/) + Supabase giả lập: Kho giá được phân loại NRM2 / loại công việc, nạp lại giữ bộ lọc
 node modules/de_xuat_gia/tests/test_hoc.js <thư mục tạm> # làm sạch CSDL (dữ liệu bẩn giả lập) + train khớp (cặp Excel, phiên, mô hình cũ)
 node modules/de_xuat_gia/tests/e2e.js <thư mục tạm>      # Chromium + LibreOffice: cột giá đề xuất riêng tô màu (cột Đơn giá không đổi,
@@ -255,7 +260,7 @@ Mọi dữ liệu trong `tests/` là giả lập.
 6. **Add-in Excel** (phương án B): xem giá tham khảo ngay trong Excel khi chọn một dòng.
 
 ## Lưu đơn giá dự án lên Supabase (nguồn "Kho giá")
-Khung **"Lưu đơn giá dự án lên Supabase"** (chỉ admin, sau khi đã liên kết Supabase) nạp file tổng hợp có sheet **PHAN TICH THEO MA**, chỉ lưu **mô tả, đơn vị, đơn giá** vào bảng `dxg_price_lookup` (mã nguồn `sql/001_dxg_price_lookup.sql`, đã áp dụng lên Supabase). Không có bảng tra cứu riêng: dữ liệu dùng qua nguồn **Kho giá** của app.
+Khung **"Lưu đơn giá dự án lên Supabase"** (chỉ admin; đăng nhập cổng bằng Supabase thì dùng được ngay, mở bằng gói thì cần liên kết Supabase một lần) nạp file tổng hợp có sheet **PHAN TICH THEO MA**, chỉ lưu **mô tả, đơn vị, đơn giá** vào bảng `dxg_price_lookup` (mã nguồn `sql/001_dxg_price_lookup.sql`, đã áp dụng lên Supabase). Không có bảng tra cứu riêng: dữ liệu dùng qua nguồn **Kho giá** của app.
 - Đơn vị được chuẩn hóa (`price-lib.js`): m2/M2, m3, md/Mét → m… ; **100m2, 100m3 giữ riêng** vì giá khác 100 lần.
 - **Mã tham chiếu có nhiều đơn vị** (vd `CUA`: "Bộ, Mét, m2"): không lưu dòng tổng hợp (đơn giá trộn nhiều đơn vị là vô nghĩa), thay bằng **các dòng chi tiết của mã đó ở sheet `TONG HOP CHI TIET`**, mỗi dòng một đơn vị, mô tả chi tiết riêng. Khớp theo cột *Ma tham chieu* (không phân biệt hoa thường). Không có sheet chi tiết hoặc mã không có chi tiết thì mã đó bị bỏ, khung báo tên mã.
 - **Đơn giá = 0 thì bỏ qua**: mã tổng hợp có đơn giá ≤ 0 bỏ cả mã (không lấy chi tiết); dòng chi tiết đơn giá ≤ 0 cũng bỏ.

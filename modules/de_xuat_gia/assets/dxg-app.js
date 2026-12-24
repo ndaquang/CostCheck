@@ -160,7 +160,7 @@
     const C = DBX.cols, D = DBX.dicts || {}, cnt = {};
     if (Array.isArray(C.ng) && Array.isArray(D.ng)) for (let i = 0; i < DBX.count; i++) { const l = D.ng[C.ng[i]] || 'Nội bộ'; cnt[l] = (cnt[l] || 0) + 1; }
     const parts = Object.entries(cnt).map(([l, n]) => `${l} ${NF.format(n)}`);
-    const miss = S.sources.filter(x => x.status !== 'ok' && x.status !== 'co_san').map(x => `${x.label}: ${x.status === 'none' ? 'không có trong gói dữ liệu' : x.status === 'loi' ? 'không mở được (' + x.why + ')' : 'định dạng khác, chưa dùng được'}`);
+    const miss = S.sources.filter(x => x.status !== 'ok' && x.status !== 'co_san').map(x => `${x.label}: ${x.status === 'none' ? 'không có trong dữ liệu đang mở' : x.status === 'loi' ? 'không mở được (' + x.why + ')' : 'định dạng khác, chưa dùng được'}`);
     // nguồn chưa quy giá về năm gốc (CTG): đã quy đổi theo hệ số năm học từ CSDL nội bộ
     const quy = S.sources.filter(x => x.quyDoi || x.khongNam).map(x => `${x.label}: quy giá về ${DBX.baseYear || 2026} theo hệ số năm của CSDL nội bộ (${NF.format(x.quyDoi)} dòng${x.khongNam ? `; ${NF.format(x.khongNam)} dòng không rõ năm giữ giá gốc` : ''})`);
     const gop = S.sources.filter(x => x.status === 'ok').map(x => `${x.label}: ${NF.format(x.nhomChung)} nhóm trùng tên với CSDL, ${NF.format(x.nhomMoi)} nhóm mới`);
@@ -1190,7 +1190,7 @@
   }
 
   /* ---------- Lưu đám mây (Supabase): theo dự án, mỗi lần lưu là một phiên bản ---------- */
-  // Không có đăng nhập riêng: mật khẩu Supabase được dẫn xuất từ mật khẩu đăng nhập gói admin (SECURE.cloudSecret).
+  // Đăng nhập cổng bằng Supabase thì dùng luôn phiên đó. Đăng nhập bằng gói .dgbw: mật khẩu Supabase được dẫn xuất từ mật khẩu đăng nhập gói admin (SECURE.cloudSecret).
   // Lần đầu (hoặc sau khi đổi mật khẩu gói) chỉ cần "Liên kết" một lần với email + mật khẩu Supabase hiện có.
   function initCloud() {
     const box = $('#cloud');
@@ -1231,6 +1231,7 @@
     };
     // Tự đăng nhập; nếu chưa liên kết thì hiện ô liên kết một lần
     (async () => {
+      if (C.signedIn) { try { return await ready(); } catch (e) { st('Lỗi kết nối Supabase: ' + (e.message || e)); return; } }   // đã đăng nhập ở cổng (không dùng gói)
       const mail = getMail();
       $('#cl-mail').value = mail;
       if (mail) {

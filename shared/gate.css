@@ -24,3 +24,7 @@
 #gate-go { width: 100%; height: 42px; border: 0; border-radius: 8px; background: var(--g-accent); color: #fff;
   font-size: 15px; font-weight: 600; cursor: pointer; }
 #gate-go:disabled { opacity: .6; cursor: default; }
+.gate-box label[hidden] { display: none; }
+#gate-doi { display: block; width: 100%; margin-top: 12px; padding: 6px; border: 0; background: none; color: var(--g-accent);
+  font: inherit; font-size: 13px; cursor: pointer; }
+#gate-doi:hover { text-decoration: underline; }

@@ -1,4 +1,5 @@
-/* Kết nối Supabase cho mục "Điền giá BOQ" (chỉ bản admin).
+/* Kết nối Supabase (chỉ bản admin): đăng nhập ở cổng, tải CSDL đơn giá (cloud-db.js), Kho giá, lưu phiên "Điền giá BOQ".
+ * - Nạp TRƯỚC cổng đăng nhập (shared/secure.js), vì cổng đăng nhập bằng tài khoản Supabase.
  * - Chỉ gọi đúng 1 domain Supabase (CSP của bản admin cho phép đúng domain này).
  * - Khóa dưới đây là khóa CÔNG KHAI (publishable): an toàn khi nằm trong mã. Dữ liệu được bảo vệ bởi
  *   đăng nhập Supabase Auth + RLS (chỉ app_metadata.role = 'admin'), không phải bởi việc giấu khóa.
@@ -12,8 +13,8 @@
 
   // Mỗi lệnh gọi có hạn 20 giây: app tra cứu chờ nguồn Kho giá khi khởi động, mạng treo thì bỏ qua Kho giá chứ không đứng ở màn hình nạp dữ liệu.
   const HAN_MS = 20000;
-  async function raw(path, opt = {}, bearer) {
-    const ac = new AbortController(), han = setTimeout(() => ac.abort(), HAN_MS);
+  async function raw(path, { hanMs = HAN_MS, ...opt } = {}, bearer) {
+    const ac = new AbortController(), han = setTimeout(() => ac.abort(), hanMs);
     let r, txt;
     try {
       r = await fetch(URL_ + path, {
@@ -22,7 +23,7 @@
       });
       txt = await r.text();
     } catch (e) {
-      throw new Error(ac.signal.aborted ? `Supabase không phản hồi sau ${HAN_MS / 1000} giây` : 'Không kết nối được Supabase (' + (e && e.message || e) + ')');
+      throw new Error(ac.signal.aborted ? `Supabase không phản hồi sau ${hanMs / 1000} giây` : 'Không kết nối được Supabase (' + (e && e.message || e) + ')');
     } finally { clearTimeout(han); }
     let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { /* không phải JSON */ }
     if (!r.ok) { const e = new Error((j && (j.msg || j.message || j.error_description)) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
@@ -32,9 +33,14 @@
     tok = j.access_token; refresh = j.refresh_token; exp = Date.now() + (j.expires_in || 3600) * 1000 - 60000;
     email = (j.user && j.user.email) || email;
   }
+  // Refresh token chỉ dùng được một lần: các lệnh gọi song song phải chờ chung một lượt đổi token.
+  let dangDoi = null;
   async function bearer() {
     if (!tok) throw new Error('Chưa đăng nhập Supabase.');
-    if (Date.now() > exp && refresh) setSession(await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: refresh }) }));
+    if (Date.now() > exp && refresh) {
+      dangDoi = dangDoi || raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: refresh }) }).then(setSession).finally(() => { dangDoi = null; });
+      await dangDoi;
+    }
     return tok;
   }
   const rest = async (path, opt) => raw('/rest/v1/' + path, opt, await bearer());
@@ -68,6 +74,10 @@
       await this.login(mail, secret);
     },
     logout() { tok = refresh = null; exp = 0; email = ''; },
+    // Gọi hàm SQL (vd dg_tai_dong): trả về JSON. hanMs: hạn riêng cho lệnh tải dữ liệu lớn.
+    rpc(ten, thamSo, hanMs) { return rest('rpc/' + ten, { method: 'POST', body: JSON.stringify(thamSo || {}), hanMs }); },
+    // Kết quả mục Phân tích: [{ khoa, du_lieu }]
+    loadAnalysis() { return rest('dg_phan_tich?select=khoa,du_lieu', { hanMs: 60000 }); },
     listProjects() { return rest('dxg_projects?select=id,name,loai_hinh,tinh,created_at&archived=eq.false&order=name.asc'); },
     // info: { loai_hinh, tinh } — loại hình dự án và Tỉnh/TP (sql/003), cho bộ lọc của nguồn Kho giá; không truyền thì để trống
     async createProject(name, info) {

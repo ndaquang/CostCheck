@@ -33,7 +33,7 @@
 </header>
 
 <main class="wrap">
-  <p class="intro">Lấy <b>giá tốt nhất</b> từ mọi nguồn giá có trong gói dữ liệu (CSDL nội bộ, đơn giá đối thủ, CTG nếu có) cùng đơn giá bổ sung, rồi ghi vào file BOQ. Mặc định giá nằm ở <b>một cột riêng "ĐƠN GIÁ ĐỀ XUẤT (CSDL)" tô màu</b> sau bảng; cột Đơn giá, công thức Thành tiền và mọi định dạng khác giữ nguyên. Dòng khớp chưa đủ tin cậy được để trống cho QS định giá.</p>
+  <p class="intro">Lấy <b>giá tốt nhất</b> từ mọi nguồn giá đang mở (CSDL nội bộ, đơn giá đối thủ, CTG nếu có) cùng đơn giá bổ sung, rồi ghi vào file BOQ. Mặc định giá nằm ở <b>một cột riêng "ĐƠN GIÁ ĐỀ XUẤT (CSDL)" tô màu</b> sau bảng; cột Đơn giá, công thức Thành tiền và mọi định dạng khác giữ nguyên. Dòng khớp chưa đủ tin cậy được để trống cho QS định giá.</p>
   <p class="intro small" id="dxg-src"></p>
 
   <!-- Bước 1: nạp file -->
@@ -71,7 +71,7 @@
     </div>
     <div class="cloud" id="cloud" hidden>
       <b>Lưu đám mây (Supabase)</b>
-      <span class="muted small">Tự kết nối theo đăng nhập gói admin. Mỗi dự án có lịch sử phiên bản; tự lưu khi có thay đổi, không ghi đè bản cũ.</span>
+      <span class="muted small">Tự kết nối theo tài khoản admin đang đăng nhập. Mỗi dự án có lịch sử phiên bản; tự lưu khi có thay đổi, không ghi đè bản cũ.</span>
       <span id="cl-st" class="muted small"></span>
       <div id="cl-login" hidden>
         <input type="email" id="cl-mail" placeholder="Email Supabase admin" autocomplete="username">

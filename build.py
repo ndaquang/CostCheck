@@ -35,7 +35,9 @@ DOCS = os.path.join(HERE, "docs")
 NHAN_VIEN = os.path.join(HERE, "dist", "nhan_vien")
 SHARED_FILES = ["crypto-web.js", "secure.js", "secure-ui.js", "secure-ui.css", "gate.css"]
 DXG = os.path.join(HERE, "modules", "de_xuat_gia")
-DXG_JS = ["pricing.js", "price-lib.js", "xlsx-io.js", "cloud.js", "dxg-app.js"]
+DXG_JS = ["pricing.js", "price-lib.js", "xlsx-io.js", "dxg-app.js"]
+# Nạp TRƯỚC cổng đăng nhập (thẻ script riêng, không nằm trong data-scripts): cổng bản admin đăng nhập Supabase và tải CSDL qua hai tệp này
+DXG_TRUOC_CONG = ["cloud.js", "cloud-db.js"]
 # Mặc định chỉ admin — đúng chính sách "nhân viên chỉ tra cứu, không xuất". Bản nhân viên không chứa module.
 DXG_CHO_NHAN_VIEN = False
 
@@ -45,7 +47,7 @@ SUPABASE_URL = "https://jzwmzpwcpjvhpylkhapg.supabase.co"
 CSP_MAU = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
            "connect-src {kn}; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'")
 CSP = CSP_MAU.format(kn="'none'")                       # bản nhân viên: không gọi mạng được
-CSP_ADMIN = CSP_MAU.format(kn=SUPABASE_URL)             # bản admin: chỉ đúng 1 domain Supabase (lưu kết quả Điền giá BOQ)
+CSP_ADMIN = CSP_MAU.format(kn=SUPABASE_URL)             # bản admin: chỉ đúng 1 domain Supabase (đăng nhập, tải CSDL đơn giá, lưu kết quả Điền giá BOQ)
 
 CAM_TEN = re.compile(r"(^db\.js$|^doithu\.js$|^analysis\.js$|^ctg\.js$|\.dgbw$|\.enc$|\.xlsx$|^tai_khoan\.json$|^thong_tin\.json$)", re.I)
 CAM_NOI_DUNG = re.compile(r"window\.(DB|AN|DT|CTG)\s*=\s*\{")
@@ -180,7 +182,7 @@ def gan_dien_gia(html, thu_muc, vai_tro, cho_nhan_vien=None):
         return html
     os.makedirs(dich)
     h = hashlib.sha1()
-    for f in DXG_JS:
+    for f in DXG_JS + (DXG_TRUOC_CONG if vai_tro == "admin" else []):
         shutil.copy2(os.path.join(DXG, "assets", f), os.path.join(dich, f))
         h.update(open(os.path.join(DXG, "assets", f), "rb").read())
     css = css_trong_muc(open(os.path.join(DXG, "assets", "dxg.css"), encoding="utf-8").read())
@@ -194,6 +196,10 @@ def gan_dien_gia(html, thu_muc, vai_tro, cho_nhan_vien=None):
     html = html.replace("</head>", f'<!--DXG--><link rel="stylesheet" href="assets/dxg/dxg-embed.css?v={v}"><!--/DXG-->{nl}</head>', 1)
     html, co_tpl = re.subn(r'(<script src="[^"]*crypto-web\.js[^"]*")', lambda m: f'<!--DXG--><template id="dxg-tpl">{giao_dien}</template><!--/DXG-->{nl}' + m.group(1), html, count=1)
     assert co_tpl == 1, "index.html thiếu thẻ script crypto-web.js — không chèn được giao diện Điền giá BOQ"
+    if vai_tro == "admin":
+        the = "".join(f'<script src="assets/dxg/{f}?v={v}"></script>' for f in DXG_TRUOC_CONG)
+        html, co_cong = re.subn(r'(<script src="[^"]*shared/secure\.js[^"]*")', lambda m: f"<!--DXG-->{the}<!--/DXG-->{nl}" + m.group(1), html, count=1)
+        assert co_cong == 1, "index.html thiếu thẻ script secure.js — cổng đăng nhập Supabase không hoạt động"
     # pricing.js nạp TRƯỚC app.js: app tra cứu dùng mergeDB để gộp nguồn đối thủ / CTG vào dữ liệu nội bộ
     truoc = f",assets/dxg/pricing.js?v={v}"
     html, co_app = re.subn(r'(data-scripts="[^"]*?)(,assets/app\.js)', lambda m: m.group(1) + truoc + m.group(2), html, count=1)
