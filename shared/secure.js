@@ -102,13 +102,18 @@
     }
   }
   // SECURE.load cho Supabase: cùng hợp đồng với gói (Promise → chuỗi JSON), nên app không phải phân biệt nguồn dữ liệu.
+  let PHIEN = null;
   const DANG_TAI = {};
-  async function taiSupabase(kind) {
-    const lay = (k, tienDo) => DANG_TAI[k] || (DANG_TAI[k] = window.DXGCloudDB.tai(CL, k, tienDo).finally(() => { delete DANG_TAI[k]; }));
-    const NF = new Intl.NumberFormat('vi-VN');
-    const bao = (n, tong) => { const m = $('#splash-msg'); if (m) m.textContent = `Đang tải dữ liệu từ Supabase… ${NF.format(n)} / ${NF.format(tong)} đơn giá`; };
-    if (kind === 'db') { const m = $('#splash-msg'); if (m) m.textContent = 'Đang tải dữ liệu từ Supabase…'; }
-    return JSON.stringify(await lay(kind, kind === 'db' ? bao : null));
+  function taiSupabase(kind) {
+    const NF = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }), MB = 1048576;
+    const bao = kind !== 'db' ? null : t => {
+      const m = $('#splash-msg'); if (!m) return;
+      m.textContent = t.nen ? `Đang tải dữ liệu… ${NF.format(t.n / MB)}${t.tong ? ' / ' + NF.format(t.tong / MB) : ''} MB`
+        : `Dữ liệu vừa thay đổi, đang đọc lại từ Supabase (các lần mở sau sẽ nhanh)… ${NF.format(t.n)} / ${NF.format(t.tong)} đơn giá`;
+    };
+    if (bao) { const m = $('#splash-msg'); if (m) m.textContent = 'Đang tải dữ liệu từ Supabase…'; }
+    PHIEN = PHIEN || window.DXGCloudDB.phien(CL);
+    return DANG_TAI[kind] || (DANG_TAI[kind] = PHIEN.lay(kind, bao).finally(() => { delete DANG_TAI[kind]; }));
   }
 
   async function dangNhap(e) {

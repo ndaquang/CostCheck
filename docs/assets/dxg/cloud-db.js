@@ -2,12 +2,14 @@
  * (cột theo dòng + từ điển, như window.DB) nên app.js, dash.js, dxg-app.js dùng được mà không phải biết dữ liệu đến từ đâu.
  *   khối 'db'       = Nội bộ + CTG đã làm sạch (dg_don_gia)     khối 'doithu' = đối thủ (dg_goc_doi_thu + dg_doi_thu_nhom)
  *   khối 'analysis' = kết quả mục Phân tích (dg_phan_tich)
- * Hàm SQL: sql/004_dg_tai_du_lieu.sql. Quyền do RLS is_admin() quyết định. Dữ liệu chỉ nằm trong bộ nhớ trang, không ghi ra đĩa. */
+ * Đọc từ các bảng mất cả phút trên máy chủ gói nhỏ, nên lần mở đầu tiên sau khi dữ liệu đổi sẽ cất kết quả thành BẢN NÉN trong kho tệp
+ * riêng tư của Supabase; các lần sau (mọi máy) chỉ tải tệp đó. Số phiên bản do trigger trên các bảng tự tăng, nên không bao giờ dùng bản cũ.
+ * SQL: sql/004_dg_tai_du_lieu.sql, sql/005_dg_ban_nen.sql. Quyền do RLS is_admin() quyết định. Dữ liệu chỉ nằm trong bộ nhớ trang, không ghi ra đĩa. */
 (function (root, make) {
   if (typeof module === 'object' && module.exports) module.exports = make(); else root.DXGCloudDB = make();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SONG_SONG = 3, THU_LAI = 3, HAN_MS = 60000;   // máy chủ gói nhỏ: gọi song song nhiều hơn không nhanh hơn mà dễ quá hạn 8 giây của API
+  const SONG_SONG = 3, THU_LAI = 3, HAN_MS = 75000;   // máy chủ gói nhỏ: gọi song song nhiều hơn không nhanh hơn. Hạn phía máy chủ của các hàm: 60 giây
 
   // Cột mã hóa theo từ điển: khóa trong app → cột trên Supabase
   const TU_DIEN = { u: 'don_vi', w: 'loai_cong_viec', e: 'cau_kien', c: 'nha_thau', cur: 'tien_te', warn: 'canh_bao_gia', ol: 'phan_loai_ngoai_lai', chk: 'kiem_tra_kl_dg',
@@ -132,5 +134,46 @@
     if (kind === 'db' || kind === 'doithu') return taiKhoi(C, kind, tienDo);
     return Promise.reject(Object.assign(new Error(`Supabase không có khối "${kind}".`), { code: 'THIEU_KHOI' }));   // vd 'ctg': đã nằm trong khối db
   }
-  return { tai, dungKhoi };
+
+  /* ---------- Bản nén dựng sẵn ---------- */
+  const THU_MUC = 'v1';   // đổi số này khi dungKhoi() đổi định dạng khối, để không dùng lại bản nén của mã cũ
+  // Phiên bản dữ liệu; null = không dùng bản nén (máy admin đang đẩy dữ liệu dở, hoặc Supabase chưa có sql/005)
+  async function phienBan(C) {
+    try { const r = await thuLai(() => C.rpc('dg_tai_phien_ban', {}, 20000)); return r && r.so && r.dong_bo !== 'dang_chay' ? `${r.so}-${r.dong_bo || 'moi'}` : null; }
+    catch (e) { return null; }
+  }
+  const tenTep = (kind, pb) => `${kind}.${pb}.json.gz`;
+  const nen = txt => new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  const giaiNen = blob => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+
+  // Một phiên làm việc = một lần đăng nhập. lay(kind, bao) → Promise(chuỗi JSON). bao({ nen: true, n, tong } byte | { n, tong } dòng)
+  function phien(C) {
+    const pb = phienBan(C), dangDoc = {};
+    const docBanNen = (kind, bao) => dangDoc[kind] || (dangDoc[kind] = (async () => {
+      const v = await pb; if (!v) return null;
+      try { const b = await C.docTep(THU_MUC + '/' + tenTep(kind, v), bao && ((n, tong) => bao({ nen: true, n, tong }))); return b && await giaiNen(b); }
+      catch (e) { console.warn(`Không đọc được bản nén ${kind}, đọc từ các bảng:`, e && e.message || e); return null; }
+    })());
+    async function cat(kind, txt) {
+      const v = await pb;
+      if (!v || await phienBan(C) !== v) return;   // dữ liệu đổi trong lúc đọc các bảng: không cất, lần mở sau dựng lại
+      await C.ghiTep(THU_MUC + '/' + tenTep(kind, v), await nen(txt));
+      const so = parseInt(v, 10), cu = (await C.lietKe(THU_MUC)).filter(t => t.startsWith(kind + '.') && parseInt(t.slice(kind.length + 1), 10) < so);
+      if (cu.length) await C.xoaTep(cu.map(t => THU_MUC + '/' + t));
+    }
+    docBanNen('doithu');   // app luôn cần khối đối thủ ngay sau khối db: tải song song (chỉ bản nén; chưa có thì đọc bảng khi tới lượt)
+    return {
+      daCat: Promise.resolve(),   // hoàn tất khi các bản nén đang cất đã xong
+      async lay(kind, bao) {
+        const san = await docBanNen(kind, bao); delete dangDoc[kind];
+        if (san) return san;
+        const txt = JSON.stringify(await tai(C, kind, bao && ((n, tong) => bao({ n, tong }))));
+        // Cất ở nền, không bắt người dùng chờ; lỗi thì lần mở sau làm lại
+        const viec = cat(kind, txt).catch(e => console.warn(`Chưa cất được bản nén ${kind}:`, e && e.message || e));
+        this.daCat = Promise.all([this.daCat, viec]);
+        return txt;
+      },
+    };
+  }
+  return { tai, dungKhoi, phien };
 });

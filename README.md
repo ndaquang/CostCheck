@@ -41,7 +41,10 @@ Khối dữ liệu đến từ Supabase hoặc từ gói, cùng một định d�
 
 - `modules/de_xuat_gia/assets/cloud-db.js` tải các lô, tự thử lại khi rớt mạng, đối chiếu tổng số dòng với máy chủ rồi dựng lại khối. Thiếu dòng thì báo lỗi chứ không mở dữ liệu thiếu.
 - Mã dự án có nhiều địa điểm trong CSDL: app lấy địa điểm có nhiều dòng nhất.
-- Mỗi lần mở trang tải lại toàn bộ (khoảng 70 MB trước khi nén), nên cần mạng ổn định.
+- **Bản nén dựng sẵn** (`sql/005_dg_ban_nen.sql`): đọc 180.000 dòng từ các bảng mất gần một phút trên máy chủ gói nhỏ, nên lần mở đầu tiên sau khi dữ liệu đổi sẽ cất kết quả vào kho tệp riêng tư `dg-ban-nen` của Supabase (chỉ admin đọc được). Các lần mở sau, trên mọi máy, chỉ tải tệp nén đó.
+  - Bảng `dg_phien_ban` giữ số phiên bản, do trigger tự tăng mỗi khi các bảng nguồn thay đổi. Số đổi thì app bỏ bản nén cũ và dựng lại, nên không bao giờ hiện dữ liệu cũ.
+  - Sau khi đẩy dữ liệu mới, nên tự mở app một lần và chờ khoảng một phút để bản nén được cất. Không cần cất bằng tay.
+  - Sửa cách dựng khối trong `cloud-db.js` thì tăng `THU_MUC` (`v1` → `v2`).
 
 Với gói: `tools/quan_tri_web.py phat-hanh` gói ba nguồn vào `DonGiaBOQ_admin.dgbw`. Cả hai cách đều không cần bước nào khác: **app tự gộp đối thủ vào dữ liệu nội bộ khi nạp** (chỉ tài khoản admin), dùng hàm `mergeDB` của `modules/de_xuat_gia/assets/pricing.js`:
 

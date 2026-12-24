@@ -4,7 +4,7 @@ const COT = { u: 'don_vi', w: 'loai_cong_viec', e: 'cau_kien', c: 'nha_thau', cu
 const GIA = { name: 'ten_cong_viec', oname: 'ten_cong_viec_goc', code: 'ma_hieu_goc', y: 'nam', row: 'dong', tot: 'dg_tong_hop', mat: 'dg_vat_lieu', lab: 'dg_nhan_cong', mac: 'dg_may', p26: 'dg_2026', lk: 'ma_cong_tac_ctg', why: 'ly_do_review', cp: 'dg_quy_doi' };
 const CHI_DB = ['trang_thai', 'phan_loai_ngoai_lai', 'nguon_phan_loai_nrm2', 'vi_tri', 'vat_tu_chuan_hoa', 'nguon', 'ma_cong_tac_ctg', 'ly_do_review', 'dg_quy_doi'];   // đối thủ không có
 
-function mayChu(khoi, { lo = 60, dongBo = null, phanTich = {} } = {}) {
+function mayChu(khoi, { lo = 60, dongBo = null, phanTich = {}, so = 1 } = {}) {
   const bang = {};
   for (const [k, db] of Object.entries(khoi)) {
     const C = db.cols, D = db.dicts, tu = (c, i) => (C[c] && C[c][i] >= 0 ? D[c][C[c][i]] : null);
@@ -24,8 +24,9 @@ function mayChu(khoi, { lo = 60, dongBo = null, phanTich = {} } = {}) {
       chu_dau_tu: Object.fromEntries(db.projects.map(p => [p[0], p[5]])), tep: D.f.map((t, i) => [i + 1, t, 'thu muc\\' + t]), nam_goc: db.baseYear, tao_luc: db.built, dong_bo: dongBo } };
   }
   return {
-    bang,
+    bang, so, dongBo, kho: new Map(),   // kho: tệp trong bucket dg-ban-nen (tên → Buffer / Blob)
     rpc(ten, ts) {
+      if (ten === 'dg_tai_phien_ban') return { so: this.so, dong_bo: this.dongBo && this.dongBo.trang_thai };
       const b = bang[ts.p_khoi || 'db'];
       if (ten === 'dg_tai_meta') return b ? b.meta : { dong: 0, moc: [], nrm2: [], du_an: [], chu_dau_tu: {}, tep: [] };
       if (ten === 'dg_tai_nhom') { const v = [...bang.db.nhom]; return [v.map(x => x[0]), v.map(x => x[1][0]), v.map(x => x[1][1])]; }

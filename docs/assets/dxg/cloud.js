@@ -18,7 +18,7 @@
     let r, txt;
     try {
       r = await fetch(URL_ + path, {
-        ...opt, referrerPolicy: 'no-referrer', credentials: 'omit', signal: ac.signal,
+        ...opt, cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit', signal: ac.signal,
         headers: { apikey: KEY, 'Content-Type': 'application/json', ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}), ...(opt.headers || {}) },
       });
       txt = await r.text();
@@ -44,6 +44,32 @@
     return tok;
   }
   const rest = async (path, opt) => raw('/rest/v1/' + path, opt, await bearer());
+
+  // ---- Kho tệp riêng tư 'dg-ban-nen' (sql/005): bản nén dựng sẵn của CSDL đơn giá ----
+  const KHO = '/storage/v1/object/', XO = 'dg-ban-nen', HAN_TEP = 180000;
+  // Tải một tệp → Blob; chưa có tệp đó → null. cache: 'no-store' để trình duyệt không ghi dữ liệu ra đĩa. tienDo(byte đã tải, tổng byte | 0)
+  async function docTep(ten, tienDo) {
+    const t = await bearer(), ac = new AbortController(), han = setTimeout(() => ac.abort(), HAN_TEP);
+    try {
+      const r = await fetch(URL_ + KHO + 'authenticated/' + XO + '/' + ten, { cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit', signal: ac.signal, headers: { apikey: KEY, Authorization: 'Bearer ' + t } });
+      if (r.status === 404 || r.status === 400) return null;   // Storage báo "không có tệp" bằng 400 hoặc 404
+      if (!r.ok) throw Object.assign(new Error('Kho tệp: HTTP ' + r.status), { status: r.status });
+      const tong = +r.headers.get('content-length') || 0, phan = [], doc = r.body.getReader(); let n = 0;
+      for (;;) { const { done, value } = await doc.read(); if (done) break; phan.push(value); n += value.length; if (tienDo) tienDo(n, tong); }
+      return new Blob(phan);
+    } finally { clearTimeout(han); }
+  }
+  async function ghiTep(ten, blob) {
+    const t = await bearer(), ac = new AbortController(), han = setTimeout(() => ac.abort(), HAN_TEP);
+    try {
+      const r = await fetch(URL_ + KHO + XO + '/' + ten, { method: 'POST', body: blob, referrerPolicy: 'no-referrer', credentials: 'omit', signal: ac.signal,
+        headers: { apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/gzip', 'x-upsert': 'true' } });
+      if (!r.ok) throw new Error('Kho tệp: HTTP ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    } finally { clearTimeout(han); }
+  }
+  // Tên các tệp trong một thư mục của kho
+  const lietKe = async muc => (await raw('/storage/v1/object/list/' + XO, { method: 'POST', body: JSON.stringify({ prefix: muc, limit: 100, offset: 0 }) }, await bearer()) || []).map(x => x.name);
+  const xoaTep = async ds => raw(KHO + XO, { method: 'DELETE', body: JSON.stringify({ prefixes: ds }) }, await bearer());
 
   // { loai_hinh, tinh } đã gọn khoảng trắng; ô để trống: bỏ qua (giuRong = false) hoặc ghi null (giuRong = true, khi sửa)
   function thongTin(info, giuRong) {
@@ -76,6 +102,7 @@
     logout() { tok = refresh = null; exp = 0; email = ''; },
     // Gọi hàm SQL (vd dg_tai_dong): trả về JSON. hanMs: hạn riêng cho lệnh tải dữ liệu lớn.
     rpc(ten, thamSo, hanMs) { return rest('rpc/' + ten, { method: 'POST', body: JSON.stringify(thamSo || {}), hanMs }); },
+    docTep, ghiTep, lietKe, xoaTep,
     // Kết quả mục Phân tích: [{ khoa, du_lieu }]
     loadAnalysis() { return rest('dg_phan_tich?select=khoa,du_lieu', { hanMs: 60000 }); },
     listProjects() { return rest('dxg_projects?select=id,name,loai_hinh,tinh,created_at&archived=eq.false&order=name.asc'); },
