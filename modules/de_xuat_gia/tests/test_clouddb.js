@@ -2,7 +2,7 @@
 /* Kiểm thử assets/cloud-db.js: dựng lại khối window.DB từ kết quả các hàm dg_tai_* (dữ liệu giả lập), thử lại, lệch số dòng.
    Dùng: node modules/de_xuat_gia/tests/test_clouddb.js */
 const assert = require('assert');
-const { tai } = require('../assets/cloud-db.js');
+const { tai, phien } = require('../assets/cloud-db.js');
 const { makeDB, makeDoiThu, fullDB } = require('./fixture_db.js');
 const { mayChu } = require('./mau_supabase.js');
 const loi = (m, status) => Object.assign(new Error(m), status ? { status } : {});
@@ -59,5 +59,31 @@ const dongCua = (db, i) => {
   assert(/chưa hoàn tất/.test((await tai(may({ dongBo: { trang_thai: 'dang_chay' } }), 'db')).built));
   assert(!/chưa hoàn tất/.test((await tai(may({ dongBo: { trang_thai: 'xong' } }), 'db')).built));
   dat('lần đồng bộ gần nhất dở dang: ghi chú ngay ở ngày dữ liệu');
+
+  // ---- Bản nén dựng sẵn ----
+  const m = mayChu({ db: fullDB(makeDB()), doithu: fullDB(makeDoiThu()) }, { phanTich: { a: 1 } });
+  const C = () => { const g = []; return { g, rpc: async (t, ts) => { g.push(t); if (C.khiGoi) C.khiGoi(t); return m.rpc(t, ts); }, loadAnalysis: async () => { g.push('phan_tich'); return m.phanTich(); },
+    docTep: async t => { g.push('doc ' + t); return m.kho.get(t) || null; }, ghiTep: async (t, b) => { if (C.hong) throw loi('HTTP 500', 500); m.kho.set(t, b); }, lietKe: async muc => [...m.kho.keys()].map(t => t.slice(muc.length + 1)), xoaTep: async ds => ds.forEach(t => m.kho.delete(t)) }; };
+  const mo = async kinds => { const c = C(), p = phien(c), kq = {}; for (const k of kinds) kq[k] = await p.lay(k); await p.daCat; return { kq, bangDoc: c.g.filter(t => /dong|nhom|meta|phan_tich/.test(t)).length }; };
+  const TAT = ['db', 'doithu', 'analysis'], ten = () => [...m.kho.keys()].sort();
+  const l1 = await mo(TAT);
+  assert(l1.bangDoc > 3); assert.deepStrictEqual(ten(), ['v1/analysis.1-moi.json.gz', 'v1/db.1-moi.json.gz', 'v1/doithu.1-moi.json.gz']);
+  const l2 = await mo(TAT);
+  assert.strictEqual(l2.bangDoc, 0); assert.deepStrictEqual(l2.kq, l1.kq);
+  dat('mở lần đầu cất bản nén; lần sau không đọc bảng nào, nội dung giống hệt');
+  m.so = 2; m.bang.db.rows[0].ten_cong_viec = 'TÊN MỚI';
+  const l3 = await mo(['db']);
+  assert.strictEqual(JSON.parse(l3.kq.db).cols.name[0], 'TÊN MỚI'); assert(ten().includes('v1/db.2-moi.json.gz') && !ten().includes('v1/db.1-moi.json.gz'));
+  dat('dữ liệu đổi: đọc lại từ bảng, thay bản nén cũ');
+  m.so = 3; C.khiGoi = t => { if (t === 'dg_tai_dong') m.so = 4; };
+  await mo(['db']); C.khiGoi = null;
+  assert(!ten().some(t => /db\.[34]/.test(t)));
+  dat('dữ liệu đổi giữa lúc đang đọc: không cất bản nén');
+  m.dongBo = { trang_thai: 'dang_chay' }; assert((await mo(['db'])).bangDoc > 0); assert(!ten().some(t => /dang_chay/.test(t)));
+  m.dongBo = { trang_thai: 'xong' }; await mo(['db']); assert(ten().includes('v1/db.4-xong.json.gz'));
+  dat('máy admin đang đẩy dữ liệu: không đọc / không cất bản nén; đẩy xong thì cất');
+  m.kho.set('v1/db.4-xong.json.gz', new Blob(['hỏng'])); C.hong = true; const canh = console.warn; console.warn = () => {};
+  assert.strictEqual(JSON.parse((await mo(['db'])).kq.db).count, goc.count); console.warn = canh; C.hong = false;
+  dat('bản nén hỏng / kho tệp lỗi: tự đọc từ bảng, app vẫn mở được');
   console.log(`Đạt ${n} nhóm.`);
 })().catch(e => { console.error(e); process.exit(1); });

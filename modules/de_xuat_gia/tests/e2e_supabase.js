@@ -1,6 +1,7 @@
 'use strict';
 /* Kiểm thử bản đã dựng docs/ (Chromium, CSP thật, Supabase GIẢ LẬP bằng page.route): admin đăng nhập bằng tài khoản Supabase, KHÔNG có gói .dgbw.
    • Tra cứu, Phân tích, Điền giá BOQ (đủ nguồn Nội bộ + Đối thủ + Kho giá) chạy từ dữ liệu tải qua các hàm dg_tai_*;
+   • lần mở thứ hai chỉ tải bản nén trong kho tệp, không đọc bảng;
    • sai mật khẩu, tài khoản không phải admin, mất mạng: báo lỗi đúng, không mở giao diện;
    • mật khẩu Supabase đang là khóa dẫn xuất từ mật khẩu gói: vẫn vào được; mở bằng gói vẫn dùng được khi không có mạng.
    Dùng: node modules/de_xuat_gia/tests/e2e_supabase.js <thư mục tạm> [số lần nhân dữ liệu, để đo tốc độ; vd 1065 ≈ 180.000 dòng] */
@@ -61,6 +62,13 @@ const nhan = (db, k) => { if (k > 1) { const n = db.count; for (const c of Objec
         return json({ access_token: ['x', Buffer.from(JSON.stringify({ app_metadata: { role: tk.role || 'admin' } })).toString('base64url'), 'x'].join('.'), refresh_token: 'r', expires_in: 3600, user: { email: MAIL } });
       }
       if (!/^Bearer x\./.test(req.headers().authorization || '')) return json({ message: 'permission denied' }, 401);
+      const KHO = '/storage/v1/object/', XO = 'dg-ban-nen';
+      if (u.pathname === KHO + 'list/' + XO) return json([...may.kho.keys()].map(t => ({ name: t.replace(/^v1\//, '') })));
+      if (u.pathname.startsWith(KHO + 'authenticated/' + XO + '/')) {
+        const b = may.kho.get(u.pathname.slice((KHO + 'authenticated/' + XO + '/').length));
+        return b ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/gzip' }, body: b }) : json({ statusCode: '404', error: 'not_found' }, 400);
+      }
+      if (u.pathname.startsWith(KHO + XO + '/') && req.method() === 'POST') { may.kho.set(u.pathname.slice((KHO + XO + '/').length), req.postDataBuffer()); return json({ Key: 'x' }); }
       const m = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname);
       if (m) return json(may.rpc(m[1], JSON.parse(req.postData())));
       if (u.pathname === '/rest/v1/dg_phan_tich') return json(may.phanTich());
@@ -99,6 +107,15 @@ const nhan = (db, k) => { if (k > 1) { const n = db.count; for (const c of Objec
   check(page.goi.filter(x => x === '/auth/v1/token').length === 1, 'chỉ đăng nhập một lần');
   check(await page.evaluate(p => !JSON.stringify(localStorage).includes(p) && !JSON.stringify(sessionStorage).includes(p), PASS), 'không lưu mật khẩu trong trình duyệt');
   check(!page.errs.length, 'không lỗi trang / CSP' + (page.errs.length ? ': ' + page.errs.join(' | ') : ''));
+  // lần mở thứ hai (phiên trình duyệt mới, như máy khác)
+  for (let i = 0; i < 100 && may.kho.size < 3; i++) await page.waitForTimeout(200);
+  check(may.kho.size === 3, 'đã cất bản nén: ' + [...may.kho].map(([t, b]) => `${t} ${(b.length / 1048576).toFixed(2)} MB`).join(', '));
+  const p2 = await moTrang(), t2 = Date.now(); await dangNhap(p2, MAIL, PASS); await vao(p2);
+  console.log(`    mở lần hai sau ${((Date.now() - t2) / 1000).toFixed(1)} giây`);
+  const dong2 = await p2.evaluate(() => window.DB.count);
+  await p2.click('.topnav [data-sec="phan-tich"]'); await p2.waitForFunction(() => /Kết quả phân tích lúc/.test((document.querySelector('#an-meta') || {}).textContent || ''));
+  check(dong2 === S.dong && !p2.goi.some(x => /dg_tai_(meta|dong|nhom)|dg_phan_tich/.test(x)) && !p2.errs.length, `lần mở thứ hai: đủ ${dong2} dòng, không đọc bảng nào, ${p2.goi.length} lệnh gọi (lần đầu ${page.goi.length})`);
+  await p2.context().close();
   await page.reload();
   check(await page.isVisible('#gate') && (await page.inputValue('#gate-user')) === MAIL, 'tải lại trang = đăng xuất, email được điền sẵn');
   await page.context().close();

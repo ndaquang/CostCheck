@@ -197,7 +197,7 @@ modules/de_xuat_gia/
   assets/cloud-db.js    tải CSDL đơn giá từ Supabase, dựng lại khối window.DB (thay cho gói .dgbw)
   assets/dxg-app.js     giao diện, tính giá điền, điền vào BOQ, đơn giá bổ sung, lưu phiên
   assets/dxg.css
-  sql/                  mã SQL đã áp dụng lên Supabase (001–004; 004 = các hàm dg_tai_* chỉ đọc)
+  sql/                  mã SQL đã áp dụng lên Supabase (001–005; 004 = các hàm dg_tai_* chỉ đọc, 005 = số phiên bản + kho bản nén)
   hoc/                  công cụ chạy bằng Node: lam_sach.js (soát / sửa CSDL), hoc.js (train + đo tỉ lệ khớp), tao_cap_mau.py
   tests/                dữ liệu giả lập + kiểm thử
 ```
@@ -236,7 +236,7 @@ Kết quả gồm file `<tên>_DaDienGia.xlsx` (BOQ có cột giá đề xuất)
 
 ```
 node modules/de_xuat_gia/tests/test_pricing.js          # lõi: khớp, đơn vị, bộ lọc, nhận diện cột, baseline, từ đồng nghĩa, dữ liệu học, phân loại NRM2 khi gộp nguồn
-node modules/de_xuat_gia/tests/test_clouddb.js          # dựng khối dữ liệu từ các hàm dg_tai_*, thử lại, lệch số dòng
+node modules/de_xuat_gia/tests/test_clouddb.js          # dựng khối dữ liệu từ các hàm dg_tai_*, thử lại, lệch số dòng, bản nén dựng sẵn
 node modules/de_xuat_gia/tests/e2e_supabase.js <thư mục tạm> # app đã dựng + Supabase giả lập: đăng nhập không cần gói, các mục chạy đủ; thêm số 1065 để thử ~180.000 dòng
 node modules/de_xuat_gia/tests/e2e_kho.js <thư mục tạm>  # app đã dựng (docs/) + Supabase giả lập: Kho giá được phân loại NRM2 / loại công việc, nạp lại giữ bộ lọc
 node modules/de_xuat_gia/tests/test_hoc.js <thư mục tạm> # làm sạch CSDL (dữ liệu bẩn giả lập) + train khớp (cặp Excel, phiên, mô hình cũ)
