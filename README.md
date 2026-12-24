@@ -5,28 +5,45 @@ Hai bản chạy trên trình duyệt, dùng chung giao diện tra cứu của `
 - **Bản admin** (`docs/`): đưa lên GitHub, bật GitHub Pages. Có thêm mục **Điền giá BOQ** (`modules/de_xuat_gia/`).
 - **Bản nhân viên** (zip `dist/DonGiaBOQ_web_nhanvien.zip`): phát hành offline, không đưa lên GitHub.
 
-Gói dữ liệu mã hóa (`.dgbw`) nằm riêng ở `../6_GOI_DU_LIEU_WEBAPP/`.
+**Lấy dữ liệu ở đâu:**
+
+- **Bản admin đọc thẳng từ Supabase, không cần gói dữ liệu.** Mở trang, nhập email + mật khẩu Supabase là dùng được trên máy bất kỳ. Gói `.dgbw` chỉ còn là phương án dự phòng khi không có mạng (liên kết *Mở bằng gói .dgbw* dưới nút Đăng nhập).
+- **Bản nhân viên** vẫn chạy offline với gói mã hóa `.dgbw`, để ở `../6_GOI_DU_LIEU_WEBAPP/`. CSDL trên Supabase chỉ mở cho tài khoản admin.
 
 ## 1. Nguyên tắc bảo mật
 
 - **GitHub chỉ chứa mã.** Không có dữ liệu, không có khóa, không có mật khẩu.
-- **Dữ liệu chỉ tồn tại dạng mã hóa**, trong gói `.dgbw` do admin tạo trên máy mình. Gói được chuyển cho nhân viên qua USB hoặc ổ nội bộ.
-- **Khóa không nằm trong mã nguồn.** Khóa dữ liệu được bọc bằng mật khẩu của từng người: PBKDF2-SHA256 600.000 vòng, sau đó AES-256-GCM.
+- **Dữ liệu nằm ở hai nơi:** CSDL Supabase (các bảng `dg_*`, chỉ tài khoản admin đọc được) và gói `.dgbw` mã hóa do admin tạo trên máy mình, chuyển cho nhân viên qua USB hoặc ổ nội bộ.
+- **Dữ liệu trên Supabase được bảo vệ bằng đăng nhập + phân quyền từng dòng** (RLS `is_admin()`: `app_metadata.role = 'admin'`), không mã hóa đầu cuối như gói `.dgbw`. Ai có mật khẩu tài khoản admin là đọc được toàn bộ từ bất cứ đâu: dùng mật khẩu dài, riêng, không chia sẻ tài khoản.
+- **Khóa không nằm trong mã nguồn.** Khóa của gói dữ liệu được bọc bằng mật khẩu của từng người: PBKDF2-SHA256 600.000 vòng, sau đó AES-256-GCM.
 - **Tại sao không đặt khóa lên GitHub:** ai đọc được repo, hoặc mở được trang trên trình duyệt, đều lấy được khóa, nên dữ liệu coi như công khai. Git cũng giữ lịch sử vĩnh viễn, kể cả khi đã xóa.
 - **Bản nhân viên không gọi mạng được.** Có CSP `connect-src 'none'`, nên dữ liệu đã giải mã trong trang không gửi ra ngoài được ngay cả khi có mã độc chèn vào.
-- **Bản admin chỉ gọi đúng một domain Supabase** (`connect-src` ghi rõ domain trong `build.py`), để lưu phiên Điền giá BOQ và nguồn **Kho giá**. Supabase chỉ nhận tài khoản có vai trò admin (RLS `is_admin()`); mật khẩu Supabase được dẫn xuất từ mật khẩu gói admin (PBKDF2, không lưu ở đâu). Mỗi lệnh gọi có hạn 20 giây: mạng treo thì app bỏ qua Kho giá, vẫn chạy với dữ liệu trong gói.
+- **Bản admin chỉ gọi đúng một domain Supabase** (`connect-src` ghi rõ domain trong `build.py`), để đăng nhập, tải CSDL đơn giá, lưu phiên Điền giá BOQ và nguồn **Kho giá**. Mật khẩu và token chỉ nằm trong bộ nhớ trang, trình duyệt chỉ nhớ email. Tải lại trang là đăng xuất.
+- **Mật khẩu Supabase từng được "Liên kết" từ gói admin** (mục Điền giá BOQ) thì đã đổi thành khóa dẫn xuất từ mật khẩu gói (PBKDF2). Cổng đăng nhập tự thử cả hai dạng, nên nhập mật khẩu gói admin là vào được, với điều kiện tên đăng nhập gói là email, phần trước @ của email, hoặc `admin`. Không vào được thì đặt lại mật khẩu trong Supabase → Authentication → Users.
 - **Nhân viên không nhận dữ liệu admin.** Gói nhân viên không chứa khối admin và không chứa khóa admin. Dòng CTG bị lọc bỏ; tên dự án, nhà thầu, file nguồn đã được ẩn trước khi mã hóa.
 - **Gói admin gồm 3 khối, cùng khóa admin:** `db` (Nội bộ + CTG, cột *Nguồn dữ liệu*), `analysis`, `doithu` (đơn giá đối thủ). Gói nhân viên chỉ có `db` Nội bộ đã ẩn nguồn.
 
 ## 2. Ba nguồn dữ liệu: Nội bộ, CTG, Đối thủ
 
-| Nguồn | Nằm ở đâu trong gói admin | Tạo bởi |
+| Nguồn | Khối dữ liệu | Tạo bởi |
 |---|---|---|
 | Nội bộ | khối `db` | `2_XU_LY\CAP_NHAT_DU_LIEU.bat` (làm sạch, phân tích, dựng `3_WEB_OFFLINE/data/db.js`) |
 | CTG (chiết tính giá) | khối `db`, cùng các dòng Nội bộ, phân biệt bằng cột **Nguồn dữ liệu** | như trên: CTG đi chung quy trình làm sạch với Nội bộ |
 | Đối thủ | khối `doithu` | `build_data.py --nguon doithu` (`3_WEB_OFFLINE/data/doithu.js`) |
 
-`tools/quan_tri_web.py phat-hanh` gói ba nguồn vào `DonGiaBOQ_admin.dgbw`. Không cần bước nào khác: **app tự gộp đối thủ vào dữ liệu nội bộ khi nạp** (chỉ tài khoản admin), dùng hàm `mergeDB` của `modules/de_xuat_gia/assets/pricing.js`:
+Khối dữ liệu đến từ Supabase hoặc từ gói, cùng một định dạng nên các mục của app chạy như nhau:
+
+| Khối | Trên Supabase | Hàm tải (`modules/de_xuat_gia/sql/004_dg_tai_du_lieu.sql`) |
+|---|---|---|
+| `db` | `dg_don_gia`, `dg_nhom_dai_dien`, `dg_nrm2`, `dg_du_an_vi_tri`, `dg_dm_du_an`, `dg_tep_nguon` | `dg_tai_meta`, `dg_tai_nhom`, `dg_tai_dong` (10.000 dòng mỗi lô) |
+| `doithu` | `dg_goc_doi_thu` + `dg_doi_thu_nhom` (chỉ dòng đã có nhóm) | `dg_tai_meta`, `dg_tai_dong` |
+| `analysis` | `dg_phan_tich` | đọc bảng |
+
+- `modules/de_xuat_gia/assets/cloud-db.js` tải các lô, tự thử lại khi rớt mạng, đối chiếu tổng số dòng với máy chủ rồi dựng lại khối. Thiếu dòng thì báo lỗi chứ không mở dữ liệu thiếu.
+- Mã dự án có nhiều địa điểm trong CSDL: app lấy địa điểm có nhiều dòng nhất.
+- Mỗi lần mở trang tải lại toàn bộ (khoảng 70 MB trước khi nén), nên cần mạng ổn định.
+
+Với gói: `tools/quan_tri_web.py phat-hanh` gói ba nguồn vào `DonGiaBOQ_admin.dgbw`. Cả hai cách đều không cần bước nào khác: **app tự gộp đối thủ vào dữ liệu nội bộ khi nạp** (chỉ tài khoản admin), dùng hàm `mergeDB` của `modules/de_xuat_gia/assets/pricing.js`:
 
 - Nhóm đại diện của đối thủ **trùng tên + đơn vị** với nhóm nội bộ thì vào chung nhóm đó; nhóm chỉ đối thủ có thì thành nhóm mới.
 - Giá chưa quy về năm gốc thì được quy đổi theo hệ số năm học từ chính dữ liệu nội bộ.
@@ -84,7 +101,11 @@ node modules/de_xuat_gia/demo/chay_file.js --boq BOQ.xlsx --du-lieu ../3_WEB_OFF
 
 ## 4. Quy trình
 
-### Lần đầu (máy admin)
+### Admin mở app (không cần gói)
+
+Mở trang GitHub Pages, nhập email + mật khẩu Supabase. Tài khoản phải có `app_metadata.role = 'admin'`.
+
+### Lần đầu: tạo gói cho nhân viên (máy admin)
 
 ```bash
 cd 5_WEBAPP
@@ -122,7 +143,8 @@ Nếu kiểm tra báo "An toàn" thì mới đưa lên. Repo lấy `5_WEBAPP/` l
 ### Cập nhật dữ liệu hằng ngày
 
 1. Chạy `2_XU_LY\CAP_NHAT_DU_LIEU.bat` (làm sạch Nội bộ + CTG, phân tích, dựng `3_WEB_OFFLINE/data/*.js`).
-2. Bấm đúp `PHAT_HANH_GOI_DU_LIEU.bat` (hoặc `python tools/quan_tri_web.py phat-hanh`), nhập tài khoản ADMIN.
+2. Đẩy dữ liệu mới lên các bảng `dg_*` của Supabase (công cụ đẩy nằm ở máy admin, không có trong repo này). Bản admin dùng dữ liệu mới ở lần mở trang tiếp theo. Bảng `dg_dong_bo` ghi lần đẩy gần nhất chưa xong hoặc bị lỗi thì app ghi chú cạnh ngày dữ liệu.
+3. Chỉ khi cần cập nhật cho nhân viên: bấm đúp `PHAT_HANH_GOI_DU_LIEU.bat` (hoặc `python tools/quan_tri_web.py phat-hanh`), nhập tài khoản ADMIN.
 
 Sau đó gửi lại gói `DonGiaBOQ_nhanvien.dgbw` cho nhân viên. Mã giao diện không đổi thì không cần gửi lại zip. Sửa giao diện (`3_WEB_OFFLINE/assets`) thì chạy lại `python build.py`. Sửa module Điền giá BOQ hoặc lớp `shared/` thì chạy `python build.py --module`.
 
@@ -164,5 +186,7 @@ Tham số `--thu-muc` và `--nguon` có giá trị mặc định, thường khô
   - `node modules/ctg/tests/test_ctg.js <thư mục tạm>`
   - `node modules/ctg/tests/e2e_ctg.js <thư mục tạm>`: ba nguồn trên bản `docs/`.
   - `node modules/de_xuat_gia/tests/e2e_gate.js <thư mục tạm>`
+  - `node modules/de_xuat_gia/tests/test_clouddb.js`: dựng khối dữ liệu từ các hàm `dg_tai_*`.
+  - `node modules/de_xuat_gia/tests/e2e_supabase.js <thư mục tạm>`: admin đăng nhập bằng Supabase (giả lập), không có gói.
   - `node modules/de_xuat_gia/tests/e2e_kho.js <thư mục tạm>`: nguồn Kho giá (Supabase giả lập) và bước phân loại NRM2 / loại công việc.
   - `node modules/de_xuat_gia/tests/e2e.js <thư mục tạm>`
