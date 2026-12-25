@@ -58,6 +58,8 @@
 #sec-dxg .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 #sec-dxg .drop .fname { margin-top: auto; font-weight: 600; color: var(--accent); word-break: break-all; }
 #sec-dxg .msg { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); }
+#sec-dxg .msg.cho { position: sticky; top: 8px; z-index: 5; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+#sec-dxg .wrap > [inert] { opacity: .55; }
 #sec-dxg .msg.err { background: var(--hi-bg); color: var(--hi); }
 #sec-dxg .msg.ok { background: var(--ok-bg); color: var(--ok); }
 #sec-dxg .btn { padding: 7px 14px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); cursor: pointer; white-space: nowrap; }

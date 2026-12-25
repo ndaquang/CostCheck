@@ -53,11 +53,13 @@
   ];
   // Biến đổi theo mẫu: "mác 300" → M300, "đường kính 10" / "Φ10" / "phi 10" → D10, "1*2" → 1x2
   const PAT = [[/ mac (?=\d)/g, ' m '], [/ (duong kinh|dk|phi|fi) (?=\d)/g, ' d ']];
-  let SYN = [];
+  let SYN = [], SYN_DAU = new Map();   // SYN_DAU: từ đầu tiên của cụm → vị trí các cụm trong SYN (tăng dần)
   function compileSyn(list) {
-    return list.map(([a, b]) => [norm(a), norm(b)]).filter(([a, b]) => a && a !== b)   // b rỗng = bỏ cụm từ
-      .sort((x, y) => y[0].length - x[0].length)
-      .map(([a, b]) => [new RegExp(' ' + a + '(?= )', 'g'), b ? ' ' + b : '']);
+    const ds = list.map(([a, b]) => [norm(a), norm(b)]).filter(([a, b]) => a && a !== b)   // b rỗng = bỏ cụm từ
+      .sort((x, y) => y[0].length - x[0].length);
+    SYN_DAU = new Map();
+    ds.forEach(([a], k) => { const t = a.split(' ')[0]; if (!SYN_DAU.has(t)) SYN_DAU.set(t, []); SYN_DAU.get(t).push(k); });
+    return ds.map(([a, b]) => [new RegExp(' ' + a + '(?= )', 'g'), b ? ' ' + b : '', b ? b.split(' ') : []]);
   }
   // Thêm từ đồng nghĩa của người dùng / học được ([[từ, nghĩa chuẩn], …]); gọi trước buildIndex
   function setSynonyms(list = []) { SYN = compileSyn([...SYN0, ...list]); }
@@ -65,11 +67,33 @@
   function canon(n) {
     let s = ' ' + n + ' ';
     for (const [re, r] of PAT) s = s.replace(re, r);
-    for (const [re, r] of SYN) s = s.replace(re, r);
+    // Thay lần lượt theo thứ tự trong SYN, nhưng chỉ thử các cụm có từ đầu tiên đang xuất hiện trong chuỗi: một mô tả chỉ chạm vài cụm
+    // trong gần một trăm cụm. Từ mới do lần thay trước sinh ra được xét tiếp với các cụm đứng SAU, đúng như khi thử hết từng cụm.
+    let cho = [];
+    const them = (t, sau) => { const v = SYN_DAU.get(t); if (v) for (const k of v) if (k > sau && !cho.includes(k)) cho.push(k); };
+    for (const t of s.split(' ')) them(t, -1);
+    while (cho.length) {
+      const k = Math.min(...cho), [re, r, tu] = SYN[k];
+      cho = cho.filter(x => x !== k);
+      const m = s.replace(re, r);
+      if (m !== s) { s = m; for (const t of tu) them(t, k); }
+    }
     return s.trim();
   }
+  // norm() ghép từ kết quả của từng từ (norm không nhìn qua dấu cách): vốn từ của CSDL nhỏ hơn số dòng rất nhiều
+  const TU_NORM = new Map();
+  function normTu(s) {
+    let out = '';
+    for (const w of String(s).split(' ')) {
+      if (!w) continue;
+      let n = TU_NORM.get(w);
+      if (n === undefined) { if (TU_NORM.size > 200000) TU_NORM.clear(); TU_NORM.set(w, n = norm(w)); }
+      if (n) out += out ? ' ' + n : n;
+    }
+    return out;
+  }
   const prepDims = s => String(s).replace(/(\d)\s*[*×]\s*(?=\d)/g, '$1x').replace(/[Φφø∅]\s*(?=\d)/g, ' D');
-  const tokens = s => s === null || s === undefined ? [] : canon(norm(concreteClass(prepDims(s)))).split(' ').filter(t => t && !STOP.has(t));
+  const tokens = s => s === null || s === undefined ? [] : canon(normTu(concreteClass(prepDims(s)))).split(' ').filter(t => t && !STOP.has(t));
   // Thông số có tiền tố: mác M300, đường kính D10, cấp độ bền B20, thép CB300 → { m: Set(300), d: Set(10) }
   function attrNums(tk) {
     const out = {};
@@ -131,8 +155,10 @@
   }
 
   /* ---------- Chỉ mục cơ sở dữ liệu ---------- */
-  // Dựng chỉ mục "nhóm" từ DB: nhóm đại diện D.g; dòng chưa có nhóm gộp theo tên chuẩn hóa + đơn vị
-  function buildIndex(DB) {
+  // Dựng chỉ mục "nhóm" từ DB: nhóm đại diện D.g; dòng chưa có nhóm gộp theo tên chuẩn hóa + đơn vị.
+  // Hàm sinh (generator): dừng sau mỗi NHIP dòng / nhóm và trả về phần đã xong (0..1), để buildIndexAsync nhường luồng cho trang.
+  const NHIP = 200;
+  function* dungChiMuc(DB) {
     const C = DB.cols, D = DB.dicts, N = DB.count;
     const has = k => Array.isArray(C[k]) || (C[k] && C[k].length !== undefined);
     const unitOf = i => (has('u') && C.u[i] >= 0) ? D.u[C.u[i]] : '';
@@ -143,9 +169,9 @@
       return C.tot[i];
     };
     const groups = [], gmap = new Map();
-    for (let i = 0; i < N; i++) {
+    const xepDong = i => {
       const p = price(i);
-      if (!(typeof p === 'number' && isFinite(p) && p > 0)) continue;
+      if (!(typeof p === 'number' && isFinite(p) && p > 0)) return;
       const key = has('g') && C.g[i] >= 0 ? 'g' + C.g[i] : 'n' + norm(C.name[i]) + '|' + norm(canonUnit(i));
       let g = gmap.get(key);
       if (!g) {
@@ -154,10 +180,15 @@
         gmap.set(key, g); groups.push(g);
       }
       g.rows.push(i);
-    }
+    };
+    for (let i = 0; i < N; i++) { xepDong(i); if (i % (NHIP * 10) === 0) yield 0.1 * i / N; }
+    gmap.clear();
     // Trọng số từ theo nhóm: tên đại diện (1.0), tên các dòng (≤0.7 theo tỷ lệ), thông số (≤0.25)
     const post = new Map();   // token -> [[gid, w]]
-    for (const g of groups) {
+    // Thông số lặp lại nhiều giữa các nhóm: nhớ kết quả tách từ trong lúc dựng
+    const nhoSpec = new Map(), tuSpec = s => { let v = nhoSpec.get(s); if (!v) nhoSpec.set(s, v = [...new Set(tokens(s))]); return v; };
+    const demGiong = (ids, col) => { const m = new Map(); for (const i of ids) { const v = col[i]; m.set(v, (m.get(v) || 0) + 1); } return m; };
+    const trongSo = g => {
       const w = new Map();
       const rep = tokens(g.name);
       g.rep = rep; g.repSet = new Set(rep);
@@ -165,31 +196,56 @@
       for (const t of g.repSet) w.set(t, 1);
       const cnt = new Map(), cntSpec = new Map(), big = new Map();
       const sample = g.rows.length > 60 ? g.rows.filter((_, k) => k % Math.ceil(g.rows.length / 60) === 0) : g.rows;
-      for (const i of sample) {
-        const tk = tokens(C.name[i]);
-        for (const t of new Set(tk)) cnt.set(t, (cnt.get(t) || 0) + 1);
-        for (let k = 1; k < tk.length; k++) { const b = tk[k - 1] + ' ' + tk[k]; big.set(b, (big.get(b) || 0) + 1); }
-        if (has('spec')) for (const t of new Set(tokens(C.spec[i]))) cntSpec.set(t, (cntSpec.get(t) || 0) + 1);
+      // các dòng trùng tên (thường gặp: tên dòng = tên nhóm) chỉ tách từ một lần rồi nhân số dòng
+      for (const [ten, so] of demGiong(sample, C.name)) {
+        const tk = ten === g.name ? rep : tokens(ten);
+        for (const t of ten === g.name ? g.repSet : new Set(tk)) cnt.set(t, (cnt.get(t) || 0) + so);
+        for (let k = 1; k < tk.length; k++) { const b = tk[k - 1] + ' ' + tk[k]; big.set(b, (big.get(b) || 0) + so); }
       }
+      if (has('spec')) for (const [ts, so] of demGiong(sample, C.spec)) if (ts) for (const t of tuSpec(ts)) cntSpec.set(t, (cntSpec.get(t) || 0) + so);
       const ns = sample.length || 1;
       for (const [t, c] of cnt) w.set(t, Math.max(w.get(t) || 0, 0.25 + 0.45 * c / ns));
       for (const [t, c] of cntSpec) w.set(t, Math.max(w.get(t) || 0, 0.25 * c / ns));
-      g.big = new Set([...g.repBig, ...[...big].filter(([, c]) => c / ns >= 0.3).map(([b]) => b)]);
+      g.big = new Set(g.repBig); for (const [b, c] of big) if (c / ns >= 0.3) g.big.add(b);
       g.nums = new Set(rep.filter(t => /^\d/.test(t)));
       g.attr = attrNums(rep);
       g.tw = w;
       for (const [t, v] of w) { let a = post.get(t); if (!a) post.set(t, a = []); a.push(g.id, v); }
-    }
+    };
+    for (let k = 0; k < groups.length; k++) { trongSo(groups[k]); if (k % NHIP === 0) yield 0.1 + 0.85 * k / groups.length; }
     const NG = groups.length || 1;
     const idf = new Map();
     for (const [t, a] of post) idf.set(t, Math.log(1 + NG / (a.length / 2)) * (/^\d/.test(t) ? 1.15 : 1));
     const vocab = [...post.keys()].sort();
-    for (const g of groups) {
+    for (let k = 0; k < groups.length; k++) {
+      const g = groups[k];
       let s = 0; for (const t of g.repSet) s += idf.get(t) || 0;
       g.repIdf = s || 1;
       g.proj = new Set(g.rows.map(i => has('p') ? C.p[i] : 0)).size;
+      if (k % (NHIP * 10) === 0) yield 0.95 + 0.05 * k / groups.length;
     }
     return { DB, C, D, N, groups, post, idf, vocab, NG, price, unitOf, canonUnit, has };
+  }
+  // Dựng một mạch (Node, kiểm thử)
+  function buildIndex(DB) { const it = dungChiMuc(DB); let r; do r = it.next(); while (!r.done); return r.value; }
+  // Dựng từng lát LAT_MS, giữa hai lát trả luồng cho trình duyệt nên trang không bị đứng. Cùng mã, cùng kết quả với buildIndex.
+  // Không dùng Web Worker: phải sao chép cả CSDL sang Worker rồi sao chép chỉ mục về, tốn gấp đôi bộ nhớ và chính bước chép lại làm đứng trang.
+  // tienDo(0..1): báo tiến độ. dung(): trả về true thì bỏ dở, kết quả null (vd dữ liệu vừa đổi, đã có lượt dựng mới).
+  const LAT_MS = 24;
+  async function buildIndexAsync(DB, { tienDo, dung } = {}) {
+    const kenh = new MessageChannel();   // không dùng setTimeout: thẻ trình duyệt chạy nền bị giới hạn 1 lần / giây
+    let tiep = null; kenh.port1.onmessage = () => tiep();
+    try {
+      const it = dungChiMuc(DB);
+      for (;;) {
+        const het = performance.now() + LAT_MS;
+        let r; do r = it.next(); while (!r.done && performance.now() < het);
+        if (r.done) return r.value;
+        if (tienDo) tienDo(r.value);
+        await new Promise(ok => { tiep = ok; kenh.port2.postMessage(0); });
+        if (dung && dung()) return null;
+      }
+    } finally { kenh.port1.close(); }
   }
 
   function lowerBound(arr, x) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < x) lo = m + 1; else hi = m; } return lo; }
@@ -1155,5 +1211,5 @@
     return out;
   }
 
-  return { norm, tokens, setSynonyms, learnKey, resolveGroup, applyLearn, mergeLearn, tagSource, hasSource, mergeDB, classifyNRM2, nrm2ByKeyword, yearFactors, poolCands, parseUnit, UNIT_BASES, unitRatio, qtile, percentRank, buildIndex, match, groupStats, rowPass, STRATEGY, confidence, detectColumns, extractLines, matchBaseline, judgeBaseline, judgePrice, auditBoq, diff, toNum, COLS, PROP_HEAD };
+  return { norm, tokens, setSynonyms, learnKey, resolveGroup, applyLearn, mergeLearn, tagSource, hasSource, mergeDB, classifyNRM2, nrm2ByKeyword, yearFactors, poolCands, parseUnit, UNIT_BASES, unitRatio, qtile, percentRank, buildIndex, buildIndexAsync, match, groupStats, rowPass, STRATEGY, confidence, detectColumns, extractLines, matchBaseline, judgeBaseline, judgePrice, auditBoq, diff, toNum, COLS, PROP_HEAD };
 });

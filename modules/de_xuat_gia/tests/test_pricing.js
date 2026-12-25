@@ -360,4 +360,28 @@ t('bước phân loại cho dòng gộp thêm (NRM2, loại công việc, cấu 
   assert.strictEqual(DXG.nrm2ByKeyword('Lắp dựng tháo dỡ ván khuôn cột', true), '11');
 });
 
-console.log(`\n${n} nhóm kiểm thử đạt.`);
+t('từ đồng nghĩa nối tiếp: cụm sinh ra từ lần thay trước chỉ xét với cụm đứng sau (dài hơn xét trước)', () => {
+  // xét theo thứ tự: 'aa bb cc' → 'dd ee' → 'ff'; 'ff' → 'aa bb cc' đứng sau cùng nên không quay lại cụm đầu
+  DXG.setSynonyms([['aa bb cc', 'dd ee'], ['dd ee', 'ff'], ['ff', 'aa bb cc']]);
+  assert.deepStrictEqual(DXG.tokens('aa bb cc'), ['aa', 'bb', 'cc']);
+  assert.deepStrictEqual(DXG.tokens('x aa  bb-cc aa bb'), ['x', 'aa', 'bb', 'cc', 'aa', 'bb']);
+  DXG.setSynonyms([['aa bb cc', 'dd ee'], ['dd ee', 'ff']]);
+  assert.deepStrictEqual(DXG.tokens('aa bb cc dd'), ['ff', 'dd']);
+  DXG.setSynonyms();
+  assert.deepStrictEqual(DXG.tokens('aa bb cc'), ['aa', 'bb', 'cc']);
+});
+
+(async () => {
+  // dựng từng lát (giao diện) = dựng một mạch; bỏ dở được khi dữ liệu đã đổi
+  const db = makeDB(), k = 400, m = db.count;   // nhân dữ liệu để chắc chắn qua nhiều lát
+  for (const c of Object.keys(db.cols)) { const v = db.cols[c]; db.cols[c] = Array.from({ length: m * k }, (_, i) => (c === 'name' ? v[i % m] + ' loại ' + Math.floor(i / m) : c === 'g' || c === 'gn' ? -1 : v[i % m])); }
+  db.count = m * k;
+  const phang = X => JSON.stringify([X.groups, [...X.post], [...X.idf], X.vocab, X.NG], (_, v) => (v instanceof Map || v instanceof Set ? [...v] : v));
+  const td = []; const X = await DXG.buildIndexAsync(db, { tienDo: p => td.push(p) });
+  assert.ok(td.length > 1 && td.every((p, i) => p >= 0 && p <= 1 && (!i || p >= td[i - 1])), 'tiến độ tăng dần trong 0..1');
+  assert.ok(phang(X) === phang(DXG.buildIndex(db)), 'kết quả giống buildIndex');
+  let goi = 0; assert.strictEqual(await DXG.buildIndexAsync(db, { dung: () => ++goi >= 2 }), null); assert.strictEqual(goi, 2);
+  await assert.rejects(DXG.buildIndexAsync({ cols: {}, dicts: {}, count: 1 }));
+  n++; console.log('✓ dựng chỉ mục từng lát: giống dựng một mạch, báo tiến độ, bỏ dở được');
+  console.log(`\n${n} nhóm kiểm thử đạt.`);
+})().catch(e => { console.error(e); process.exit(1); });
