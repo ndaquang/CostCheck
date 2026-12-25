@@ -63,6 +63,8 @@ h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap:
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .drop .fname { margin-top: auto; font-weight: 600; color: var(--accent); word-break: break-all; }
 .msg { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); }
+.msg.cho { position: sticky; top: 8px; z-index: 5; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.wrap > [inert] { opacity: .55; }
 .msg.err { background: var(--hi-bg); color: var(--hi); }
 .msg.ok { background: var(--ok-bg); color: var(--ok); }
 

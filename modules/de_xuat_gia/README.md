@@ -202,6 +202,8 @@ modules/de_xuat_gia/
   tests/                dữ liệu giả lập + kiểm thử
 ```
 
+**Chỉ mục khớp công việc** (`buildIndex` trong `pricing.js`) dựng lại khi mở mục này lần đầu và khi thêm đơn giá bổ sung, dữ liệu học, Kho giá. Giao diện dùng `buildIndexAsync`: cùng mã, cùng kết quả, nhưng dựng từng lát 24 ms nên trang không đứng; trong lúc đó mục tạm khóa và hiện tiến độ. Đo trên dữ liệu giả lập: khoảng 2,7 giây với 180.000 dòng, 7,5 giây với 500.000, 15,5 giây với 1 triệu. Sửa cách tách từ thì sửa trong `canon` / `tokens`, không thêm bước sao chép dữ liệu vào vòng lặp từng dòng.
+
 Dựng: `python build.py` (app tra cứu + ghép module) hoặc `python build.py --module` (chỉ ghép lại module vào `docs/`).
 
 ## Chạy thử với dữ liệu giả lập

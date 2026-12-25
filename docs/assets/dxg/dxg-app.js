@@ -149,9 +149,7 @@
       S.sources.push({ label: n.label, status: 'ok', ...DXG.mergeDB(ownDB(), src, n.label) });
     }
     if (S.sources.some(x => x.status === 'ok')) {
-      const sess = S.items.length ? sessionData() : null;
-      rebuildIndex(); buildSourceOptions();
-      if (sess) rematch(sess);
+      await rebuildIndex(); buildSourceOptions();
     } else showMeta();
     console.info('Nguồn giá:', S.sources.map(x => `${x.label} ${x.status}${x.dong ? ` (${x.dong} dòng)` : ''}`).join(', '));
   }
@@ -178,37 +176,67 @@
     if (!st || !st.src || !D.ng || D.ng.length < 2) return '';
     return ' (' + Object.entries(st.src).map(([l, n]) => `${l} ${n}`).join(', ') + ')';
   };
+  // Dựng lại chỉ mục khớp công việc từ DBX. CSDL vài trăm nghìn dòng mất vài giây đến hơn chục giây nên dựng từng lát (buildIndexAsync): trang
+  // không đứng, mục này tạm khóa thao tác và hiện tiến độ. Chỉ mục cũ vẫn dùng cho tới lúc có bản mới; lúc đổi, mã nhóm đổi theo nên
+  // BOQ đang mở được khớp lại NGAY (giữ lựa chọn của người dùng). Gọi chồng nhau thì lượt sau thay lượt trước; mọi lời gọi chờ đến lượt cuối.
+  let luotDung = 0, dangDung = null;
   function rebuildIndex() {
+    const luot = ++luotDung;
+    return (dangDung = dungLai(luot));
+  }
+  async function dungLai(luot) {
     if (!DBX) DBX = window.DB;
+    const db = DBX;
     DXG.setSynonyms(S.learn.dong_nghia);
-    IX = DXG.buildIndex(DBX);
+    baoCho(0);
+    let ix;
+    try { ix = await DXG.buildIndexAsync(db, { tienDo: baoCho, dung: () => luot !== luotDung }); }
+    catch (e) { if (luot !== luotDung) return dangDung; dangDung = null; baoCho(null); throw e; }
+    if (luot !== luotDung) return dangDung;
+    const sess = S.items.length ? sessionData() : null;   // theo mã nhóm của chỉ mục cũ
+    IX = ix;
     S.learnInfo = S.learn.cap.length ? DXG.applyLearn(IX, S.learn) : null;
     // đơn giá bổ sung (dữ liệu mới nhất của người dùng) được ưu tiên nhẹ khi khớp
     const bs = S.extra.length ? (DBX.projects || []).findIndex(p => p[0] === 'BOSUNG') : -1;
     if (bs >= 0) for (const g of IX.groups) if (g.rows.every(i => IX.C.p[i] === bs)) g.boost = 1.08;
     statCache = new Map();
+    dangDung = null;
+    baoCho(null);
     showMeta();
+    if (sess) rematch(sess);
+  }
+  // Tiến độ dựng chỉ mục (0..1); null = xong. Trong lúc dựng, phần nội dung của mục không nhận thao tác (thanh điều hướng của app vẫn dùng được)
+  function baoCho(p) {
+    const el = $('#dxg-cho'), wrap = el && el.parentNode, sp = $('#splash-msg'), chu = p === null ? '' : `Đang lập chỉ mục khớp công việc… ${Math.floor(p * 100)}%`;
+    if (sp && p !== null) sp.textContent = chu;
+    if (!el) return;
+    el.hidden = p === null;
+    if (el.textContent !== chu) el.textContent = chu;
+    for (const c of wrap.children) if (c !== el) c.inert = p !== null;
   }
   // app tra cứu nạp lại dữ liệu (Kho giá vừa lưu / xóa): dựng lại CSDL của module từ window.DB mới, giữ đơn giá bổ sung và BOQ đang mở
-  document.addEventListener('cc:db-changed', () => {
-    if (!IX) return;
-    const sess = S.items.length ? sessionData() : null, ex = S.extra;
+  document.addEventListener('cc:db-changed', async () => {
+    if (!IX && !dangDung) return;   // chưa mở mục này
+    if (!IX) { rebuildIndex().catch(loiDung); return; }   // đang dựng lần đầu: dựng lại từ đầu với dữ liệu mới, init() chờ lượt này
+    const ex = S.extra;
     DBX = null; S.extra = []; S.sources = [];
     const byFile = new Map(); for (const it of ex) { const k = it.file || 'bổ sung'; if (!byFile.has(k)) byFile.set(k, []); byFile.get(k).push(it); }
     for (const [f, list] of byFile) addExtraRows(list, f);
-    rebuildIndex(); buildSourceOptions();
-    if (sess) rematch(sess);
-    loadSources();
+    try { await rebuildIndex(); buildSourceOptions(); await loadSources(); } catch (e) { loiDung(e); }
   });
-  function init() {
+  const loiDung = e => { console.error(e); msg('Không lập được chỉ mục khớp công việc: ' + (e && e.message || e), 'err'); };
+  async function init() {
     const t0 = performance.now();
-    rebuildIndex();
+    DBX = window.DB;
     buildOptions();
     bindUI();
-    if ($('#splash')) $('#splash').remove();
     if (!window.writeWorkbook) $('#dx-report').hidden = true;   // báo cáo Excel dùng bộ ghi xlsx của app tra cứu
+    try { await rebuildIndex(); }
+    catch (e) { loiDung(e); if ($('#splash')) { $('#splash-msg').textContent = 'Không lập được chỉ mục khớp công việc'; $('#splash-err').textContent = String(e && e.message || e); $('.bar').hidden = true; } return; }
+    buildSourceOptions();
+    if ($('#splash')) $('#splash').remove();
     console.log(`Chỉ mục điền giá: ${Math.round(performance.now() - t0)} ms, ${IX.groups.length} nhóm`);
-    loadSources();
+    loadSources().catch(loiDung);
   }
 
   /* ---------- Tùy chọn ---------- */
@@ -339,7 +367,7 @@
       if (!list.length) throw new Error('Không tìm thấy dòng nào có Mô tả + Đơn vị + Đơn giá.');
       addExtraRows(list, file.name);
       $('#n-extra').textContent = `${S.extra.length ? NF.format(S.extra.length) : 0} đơn giá bổ sung`;
-      if (S.items.length) { rematch(); }
+      await rebuildIndex();   // khớp lại BOQ đang mở
       msg(`Đã thêm ${NF.format(list.length)} đơn giá bổ sung từ "${file.name}" vào CSDL của phiên làm việc.`, 'ok');
     } catch (e) { console.error(e); msg('Không đọc được file đơn giá bổ sung: ' + (e.message || e), 'err'); }
   }
@@ -352,6 +380,7 @@
     DBX = { ...src, cols, dicts, projects: (src.projects || []).slice() };
     return DBX;
   }
+  // Chỉ thêm dòng vào CSDL của module; nơi gọi tự gọi rebuildIndex() một lần sau khi thêm xong
   function addExtraRows(list, fileName) {
     const DB = ownDB(), C = DB.cols, D = DB.dicts;
     DB.projects = DB.projects || [];
@@ -370,31 +399,28 @@
       S.extra.push({ ...it, file: fileName });
     }
     DB.count = N + list.length;
-    rebuildIndex();
   }
   async function loadSession(file) {
     try {
       const j = JSON.parse(await file.text());
-      if (j.dinh_dang === 'DXGL1') return loadLearn(j, file.name);
+      if (j.dinh_dang === 'DXGL1') return await loadLearn(j, file.name);
       if (!['DGBQ1', 'DGBQ2', 'DGBQ3'].includes(j.dinh_dang)) throw new Error('Không phải file phiên làm việc hay dữ liệu học.');
       S.session = j;
       $('#n-sess').textContent = file.name;
       if (j.opt) { Object.assign(S.opt, j.opt, { types: new Set(j.opt.types || []), provs: new Set(j.opt.provs || []), srcOff: new Set(j.opt.srcOff || []) }); writeOptions(); }
       if (j.baseList && !S.baseList) { S.baseList = j.baseList; S.baseName = j.baseName || 'phiên đã lưu'; $('#n-base').textContent = `${S.baseName} · ${NF.format(j.baseList.length)} giá`; }
-      if (j.extra && j.extra.length && !S.extra.length) { addExtraRows(j.extra, 'phiên đã lưu'); $('#n-extra').textContent = `${NF.format(S.extra.length)} đơn giá bổ sung`; }
+      if (j.extra && j.extra.length && !S.extra.length) { addExtraRows(j.extra, 'phiên đã lưu'); await rebuildIndex(); $('#n-extra').textContent = `${NF.format(S.extra.length)} đơn giá bổ sung`; }
       if (S.items.length) { rematch(j); msg('Đã khôi phục phiên làm việc.', 'ok'); }
       else msg(`Đã nạp phiên của file "${j.file || ''}". Nạp file BOQ tương ứng để tiếp tục.`, 'ok');
     } catch (e) { msg('Không mở được phiên: ' + (e.message || e), 'err'); }
   }
 
   /* ---------- Dữ liệu học: nhớ nhóm QS đã chọn cho từng mô tả ---------- */
-  function loadLearn(j, name) {
-    const sess = S.items.length ? sessionData() : null;
+  async function loadLearn(j, name) {
     S.learn = DXG.mergeLearn(S.learn, j);
-    rebuildIndex();
+    await rebuildIndex();   // khớp lại BOQ đang mở
     const r = S.learnInfo || { nhan: 0, mat: 0 };
     $('#n-sess').textContent = name;
-    if (sess) rematch(sess);
     msg(`Đã nạp dữ liệu học: ${NF.format(r.nhan)} lựa chọn của QS${r.mat ? `, ${NF.format(r.mat)} lựa chọn không còn nhóm trong CSDL` : ''}${S.learn.dong_nghia.length ? `, ${S.learn.dong_nghia.length} cặp từ đồng nghĩa` : ''}.`, 'ok');
   }
   const gref = gid => { const g = IX.groups[gid]; return { gk: g.key, gn: g.name, gu: g.unit }; };
@@ -1063,6 +1089,8 @@
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) fn(e.dataTransfer.files[0]); });
     };
+    // thả file ngoài các ô (hoặc lúc mục đang khóa để dựng chỉ mục): không để trình duyệt mở file thay cho trang, mất phiên đăng nhập
+    for (const ev of ['dragover', 'drop']) $('#dxg-cho').parentNode.addEventListener(ev, e => e.preventDefault());
     onFile('#f-boq', loadBoq); onFile('#f-extra', loadExtra); onFile('#f-base', loadBase); onFile('#f-sess', loadSession);
     $('#map-tbl').addEventListener('change', onMapChange);
     $('#go').addEventListener('click', runAll);
